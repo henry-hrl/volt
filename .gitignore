@@ -6,7 +6,7 @@ __pycache__/
 .pytest_cache/
 
 # Trainings-Logs und Screenshots (werden neu erzeugt)
-server/logs/
+server/logs/live_kaempfe.csv
 *.log
 screenshots/
 

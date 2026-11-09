@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import pygame
 
-from ai.brain import brain_for_difficulty
-from ai.predictor import ActionPredictor, profile_path
-from ai.q_agent import model_path
 from ai.scripted_bots import ScriptedBot
 from client.input_handler import PlayerInput
+from client.net import AIController
 from client.render import palette as pal
 from client.render.brain_panel import draw_brain_panel
 from client.render.effects import Effects
@@ -44,9 +42,8 @@ class FightScene(Scene):
         self.pause_menu = Menu([("WEITER", "resume"), ("AUFGEBEN", "give_up"),
                                 ("SPIEL BEENDEN", "quit")])
         self.engine = Engine()
-        # Die KI läuft (noch) lokal im Spiel: "Offline-Modus". Ab Meilenstein 4 kommt der Server.
-        self.brain = brain_for_difficulty(app.difficulty, ActionPredictor.load(profile_path()))
-        self.ai_mode = "OFFLINE"
+        # Die KI: über den KI-Server, oder offline im Spiel, falls der Server nicht läuft.
+        self.ai = AIController(app.difficulty, use_server=app.use_server)
         self.match_finished = False
         self.player_input = PlayerInput()
         self.effects = Effects()
@@ -88,6 +85,7 @@ class FightScene(Scene):
             self._set_paused(False)
         elif choice == "give_up":
             from client.scenes.menus import TitleScene
+            self.ai.close()
             self.next_scene = TitleScene(self.app)
         elif choice == "quit":
             self.quit_requested = True
@@ -112,9 +110,9 @@ class FightScene(Scene):
             left_action = self.left_bot.choose_action(engine, 0)
         else:
             left_action = self.player_input.next_action(engine.fighters[0].can_act)
-        right_action = self.brain.choose_action(engine, 1)
+        right_action = self.ai.choose_action(engine, 1)
         events = engine.step(left_action, right_action)
-        self.brain.on_events(events, engine)
+        self.ai.on_events(events, engine)
         if self.left_bot is not None:
             self.left_bot.on_events(events, engine)
         self.effects.on_events(events, engine)
@@ -126,12 +124,7 @@ class FightScene(Scene):
         if self.match_finished:
             return
         self.match_finished = True
-        self.brain.end_match(self.engine)
-        if self.app.smoke:
-            return  # Smoke-Test verändert keine Dateien
-        self.brain.predictor.save(profile_path())
-        if self.brain.learning:
-            self.brain.agent.save(model_path(self.app.difficulty))
+        self.ai.end_match(self.engine, save=not self.app.smoke)  # Smoke-Test speichert nichts
 
     def _count_down_to_result(self) -> None:
         self.end_timer += 1
@@ -162,10 +155,10 @@ class FightScene(Scene):
 
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
-        self.hud.draw(ui, self.engine, self.names, self.ai_mode, self.tick)
+        self.hud.draw(ui, self.engine, self.names, self.ai.mode, self.tick)
         if self.show_states:
             self.hud.draw_states(ui, self.engine, self.names)
-            draw_brain_panel(ui, self.app.font, self.brain)
+            draw_brain_panel(ui, self.app.font, self.ai.info)
         self.effects.draw_ui(ui, font)
         self._draw_banner(ui)
         if self.paused:

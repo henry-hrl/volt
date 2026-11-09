@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pygame
 
-from ai.brain import Brain
+from ai.brain import DecisionInfo
 from client.render import palette as pal
 from client.render.pixel_font import PixelFont
 from shared.actions import ACTION_LABELS
@@ -19,8 +19,7 @@ PANEL = pygame.Rect(6, 64, 196, 132)
 BAR_MAX = 70
 
 
-def draw_brain_panel(ui: pygame.Surface, font: PixelFont, brain: Brain) -> None:
-    info = brain.info
+def draw_brain_panel(ui: pygame.Surface, font: PixelFont, info: DecisionInfo) -> None:
     shade = pygame.Surface(PANEL.size, pygame.SRCALPHA)
     shade.fill((*pal.BLACK, 200))
     ui.blit(shade, PANEL.topleft)

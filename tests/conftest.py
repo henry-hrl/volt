@@ -39,3 +39,4 @@ def isolated_model_files(tmp_path, monkeypatch):
     from shared import config
     monkeypatch.setattr(config, "MODEL_DIR", tmp_path / "models")
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "models" / "profiles")
+    monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")

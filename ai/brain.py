@@ -11,8 +11,12 @@ Ablauf einer Entscheidung (alle paar Ticks, wenn der eigene Boxer handlungsfähi
   5. Lernen:              Belohnung seit der letzten Entscheidung -> Q-Wert verbessern
   6. Wählen:              beste erlaubte Aktion laut Q-Tabelle (epsilon-greedy)
 
-Das Gehirn hat dieselbe Schnittstelle wie die Scripted Bots (choose_action, on_events,
-end_match). Dadurch kann man im Training Bots und Gehirne beliebig gegeneinander antreten lassen.
+Das Gehirn braucht NICHT die ganze Engine, sondern pro Tick nur eine kleine
+"TickInput"-Nachricht. Deshalb kann es genauso im Spiel (offline) wie auf dem
+KI-Server laufen: Der Client schickt dem Server einfach diese Nachricht.
+
+Für Training und Spiel gibt es zusätzlich dieselbe Schnittstelle wie bei den Scripted Bots
+(choose_action, on_events, end_match), die die TickInput-Nachricht selbst aus der Engine baut.
 """
 
 from __future__ import annotations
@@ -22,12 +26,31 @@ from dataclasses import dataclass, field
 
 from ai.predictor import ActionPredictor
 from ai.q_agent import QAgent
-from ai.reward import RewardTracker
+from ai.reward import RewardTracker, outcome_for, stats_of
 from ai.tactical_fsm import TacticalFSM
 from shared import config
 from shared.actions import Action
 from shared.engine import Engine, EventKind, GameEvent, MatchPhase
 from shared.observation import Situation, observation_key
+
+
+@dataclass
+class TickInput:
+    """Alles, was die KI in einem Tick wissen muss."""
+
+    fighting: bool                       # läuft gerade eine Runde?
+    can_act: bool                        # kann der eigene Boxer eine Eingabe annehmen?
+    situation: Situation | None          # Momentaufnahme aus Sicht der KI
+    stats: tuple[float, ...]             # eigene Zähler (für die Belohnung)
+    opponent_actions: tuple[Action, ...] = ()   # neue Aktionen des Gegners seit dem letzten Tick
+
+    @staticmethod
+    def from_engine(engine: Engine, me_index: int,
+                    opponent_actions: tuple[Action, ...] = ()) -> "TickInput":
+        fighting = engine.phase is MatchPhase.FIGHTING
+        return TickInput(fighting, engine.fighters[me_index].can_act,
+                         Situation.capture(engine, me_index) if fighting else None,
+                         stats_of(engine, me_index), opponent_actions)
 
 
 @dataclass
@@ -44,6 +67,31 @@ class DecisionInfo:
     predicted_probability: float = 0.0
     prediction_source: str = ""
     last_reward: float = 0.0
+    transitions: dict = field(default_factory=dict)  # "AGGRESSIV>KONTER" -> Anzahl
+
+    def to_dict(self) -> dict:
+        """Als JSON-taugliches Dictionary (für den Versand vom Server zum Client)."""
+        return {
+            "tactic": self.tactic, "signal": self.signal, "state_key": self.state_key,
+            "q_values": {a.value: round(v, 3) for a, v in self.q_values.items()},
+            "chosen": self.chosen.value, "explored": self.explored,
+            "predicted": self.predicted.value if self.predicted else None,
+            "predicted_probability": round(self.predicted_probability, 3),
+            "prediction_source": self.prediction_source,
+            "last_reward": round(self.last_reward, 3), "transitions": self.transitions,
+        }
+
+    @staticmethod
+    def from_dict(data: dict) -> "DecisionInfo":
+        return DecisionInfo(
+            tactic=data.get("tactic", "AGGRESSIV"), signal=data.get("signal", ""),
+            state_key=data.get("state_key", ""),
+            q_values={Action(a): v for a, v in data.get("q_values", {}).items()},
+            chosen=Action(data.get("chosen", "NONE")), explored=data.get("explored", False),
+            predicted=Action(data["predicted"]) if data.get("predicted") else None,
+            predicted_probability=data.get("predicted_probability", 0.0),
+            prediction_source=data.get("prediction_source", ""),
+            last_reward=data.get("last_reward", 0.0), transitions=data.get("transitions", {}))
 
 
 class Brain:
@@ -57,10 +105,8 @@ class Brain:
         self.learning = learning
         self.me_index = me_index
         self.tactical = TacticalFSM()
-        self.rewards = RewardTracker(me_index)
         self.info = DecisionInfo()
         self.decisions = 0
-        self.match_reward = 0.0
         self.reset_match()
 
     def reset_match(self) -> None:
@@ -72,36 +118,33 @@ class Brain:
         self.ticks_until_decision = 0
         self.prev_key: str | None = None
         self.prev_action: Action | None = None
-        self.rewards = RewardTracker(self.me_index)
+        self.rewards = RewardTracker()
         self.match_reward = 0.0
+        self.pending_opponent_actions: list[Action] = []
+        self.last_stats: tuple[float, ...] | None = None
 
-    # -------------------------------------------------------- Schnittstelle
-    def on_events(self, events: list[GameEvent], engine: Engine) -> None:
-        """Neue Aktionen des GEGNERS werden an die Vorhersage weitergegeben."""
-        for event in events:
-            if event.kind is EventKind.ACTION and event.attacker != self.me_index:
-                self.predictor.observe(event.action)
-
-    def choose_action(self, engine: Engine, my_index: int | None = None) -> Action:
-        """Wird jeden Tick aufgerufen und liefert die Eingabe für den eigenen Boxer."""
-        if my_index is not None:
-            self.me_index = my_index
-            self.rewards.me_index = my_index
-        if engine.phase is not MatchPhase.FIGHTING:
+    # ------------------------------------------------- Kern: ein Tick
+    def step(self, tick: TickInput) -> Action:
+        """Verarbeitet einen Tick und liefert die Aktion für den eigenen Boxer."""
+        for action in tick.opponent_actions:
+            self.predictor.observe(action)
+        self.last_stats = tick.stats
+        if not tick.fighting:
             return Action.NONE
-        self.history.append(Situation.capture(engine, self.me_index))
+        self.history.append(tick.situation)
         self.ticks_until_decision -= 1
-        if self.ticks_until_decision <= 0 and engine.fighters[self.me_index].can_act:
-            self._decide(engine, self.history[0])  # history[0] = Situation vor der Reaktionszeit
+        if self.ticks_until_decision <= 0 and tick.can_act:
+            self._decide(tick.stats, self.history[0])  # history[0] = Situation vor der Reaktionszeit
         action = self.current_action
         if action.is_attack:
             self.current_action = Action.NONE  # Schläge nur einmal auslösen
         return action
 
-    def end_match(self, engine: Engine) -> None:
-        """Kampf vorbei: letzte Entscheidung mit dem Endergebnis bewerten."""
+    def finish(self, stats: tuple[float, ...], outcome: str, reason: str) -> None:
+        """Kampf vorbei: letzte Entscheidung mit dem Endergebnis bewerten.
+        outcome aus Sicht der KI: "sieg", "niederlage" oder "unentschieden"."""
         if self.prev_key is not None:
-            reward = self.rewards.step_reward(engine) + self.rewards.final_reward(engine)
+            reward = self.rewards.step_reward(stats) + RewardTracker.final_reward(outcome, reason)
             self.match_reward += reward
             if self.learning:
                 self.agent.update(self.prev_key, self.prev_action, reward, None)
@@ -109,14 +152,33 @@ class Brain:
             self.agent.episodes += 1
         self.prev_key = None
 
+    # --------------------------------------- Schnittstelle wie bei den Bots
+    def on_events(self, events: list[GameEvent], engine: Engine) -> None:
+        """Neue Aktionen des GEGNERS merken; sie gehen mit dem nächsten Tick an die Vorhersage."""
+        for event in events:
+            if event.kind is EventKind.ACTION and event.attacker != self.me_index:
+                self.pending_opponent_actions.append(event.action)
+
+    def choose_action(self, engine: Engine, my_index: int | None = None) -> Action:
+        """Wird jeden Tick aufgerufen und liefert die Eingabe für den eigenen Boxer."""
+        if my_index is not None:
+            self.me_index = my_index
+        tick = TickInput.from_engine(engine, self.me_index, tuple(self.pending_opponent_actions))
+        self.pending_opponent_actions.clear()
+        return self.step(tick)
+
+    def end_match(self, engine: Engine) -> None:
+        self.finish(stats_of(engine, self.me_index), outcome_for(engine, self.me_index),
+                    engine.result_reason)
+
     # -------------------------------------------------------- Entscheidung
-    def _decide(self, engine: Engine, situation: Situation) -> None:
+    def _decide(self, stats: tuple[float, ...], situation: Situation) -> None:
         tactic = self.tactical.update(situation)
         allowed = self.tactical.allowed_actions
         predicted, probability = self.predictor.predict()
         key = observation_key(situation, predicted, tactic.value)
 
-        reward = self.rewards.step_reward(engine)
+        reward = self.rewards.step_reward(stats)
         if self.prev_key is not None:
             self.match_reward += reward
             if self.learning:
@@ -128,7 +190,9 @@ class Brain:
             signal=self.tactical.last_signal.value if self.tactical.last_signal else "",
             state_key=key, q_values=self.agent.q_values(key, allowed), chosen=action,
             explored=explored, predicted=predicted, predicted_probability=probability,
-            prediction_source=self.predictor.source, last_reward=reward)
+            prediction_source=self.predictor.source, last_reward=reward,
+            transitions={f"{a.value}>{b.value}": n
+                         for (a, b), n in self.tactical.transition_counts.items()})
         self.prev_key, self.prev_action = key, action
         self.current_action = action
         self.ticks_until_decision = config.AI_DECISION_TICKS

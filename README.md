@@ -4,9 +4,11 @@ Informatik-Projekt zum Thema **Künstliche Intelligenz und Automaten** (Abgabe 1
 Du boxt in einer 2D-Seitenansicht gegen einen KI-Boxer. Die KI ist als endlicher Zustandsautomat
 aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
-> **Stand: Meilenstein 3 – KI lokal.** Der KI-Boxer „Volt“ entscheidet mit einem taktischen
-> Automaten, einer Markov-Vorhersage und Q-Learning. Die KI läuft noch direkt im Spiel
-> („KI: OFFLINE“); KI-Server, Self-Play-Training, Automaten-Grafik und Sound folgen.
+> **Stand: Meilenstein 4 – KI-Server & Training.** Der KI-Boxer „Volt“ entscheidet mit einem
+> taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
+> KI-Server und lernt dort live weiter; ohne Server spielt er offline im Spiel.
+> Trainiert wird ohne Grafik per Self-Play (`train.bat`). Es folgen Automaten-Grafik (F1),
+> Statistik-Bildschirm und Sound.
 
 ## Installation (einmalig)
 
@@ -28,14 +30,21 @@ Hinweis: Eine eigene Umgebung ist wichtig, weil sich das alte `pygame` und `pyga
 
 | Datei | Was passiert |
 |---|---|
+| `start_server.bat` | Startet den KI-Server (zuerst starten, Fenster offen lassen) |
 | `start_game.bat` | Startet das Spiel (richtet beim ersten Mal automatisch alles ein) |
+| `train.bat` | Trainiert die KI ohne Grafik: alle Stufen neu oder den Champion weiter |
 | `run_tests.bat` | Führt alle automatischen Tests und einen kurzen Smoke-Test aus |
+
+**Mit Server spielen:** erst `start_server.bat`, dann `start_game.bat`. Unten rechts im Kampf steht
+dann grün **„KI: SERVER“**. Läuft kein Server (oder antwortet er zu langsam), spielt die KI
+automatisch im Spiel weiter – dann steht dort orange **„KI: OFFLINE“**.
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
 - `--scene title|fight|controls|stats` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
 - `--difficulty anfaenger|profi|champion` – Schwierigkeitsstufe beim Direktstart
-- `--smoke` – Bot gegen Bot, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
+- `--offline` – KI-Server nicht benutzen
+- `--smoke` – Bot gegen KI, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
 
 Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
 (Sieger, Treffer, Trefferquote, Blocks …) → Revanche oder Hauptmenü.
@@ -78,6 +87,7 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   fighter.py   der Kämpfer als endlicher Automat (Übergangstabelle TRANSITIONS)
   engine.py    deterministische Kampfsimulation mit 60 Ticks pro Sekunde
   observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
+  protocol.py    Nachrichtenformate Spiel <-> KI-Server (JSON)
 ai/       die KI
   tactical_fsm.py  taktischer Automat (AGGRESSIV / DEFENSIV / KONTER / ERHOLEN)
   predictor.py     Markov-Vorhersage der nächsten Spieleraktion
@@ -90,12 +100,17 @@ client/   das Spiel mit Fenster (pygame-ce)
   main.py          Hauptschleife, Fixed Timestep, Smoke-Test
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
   input_handler.py Tasten -> Aktionen (mit Eingabe-Puffer)
+  net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
   scenes/          Bildschirme: Titel, Gegnerwahl, Steuerung, Statistik, Kampf, Ergebnis
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken)
-server/   KI-Server und Training (ab Meilenstein 4)
+server/   KI-Server und Training
+  server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
+  trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
+  models/checkpoints/ Zwischenstände fürs Self-Play (nicht im Git)
+  logs/            training.csv, lernkurve.png, training_summary.json, live_kaempfe.csv
 tests/    automatische Tests (pytest)
 docs/     Erklär-Doku für die Präsentation (Meilenstein 7)
 ```
@@ -120,7 +135,26 @@ Kampf mit einer **Reaktionszeit** (8–18 Ticks, je nach Stufe), damit er fair b
 | Profi | 10 % | 12 Ticks (0,20 s) | nein |
 | Champion | 3 % | 8 Ticks (0,13 s) | ja, speichert nach jedem Kampf |
 
-Probetraining in der Konsole: `.venv\Scripts\python.exe -m ai.training --episodes 200 --gegner zufall`
+Die Vorhersage (was du als Nächstes machst) lernt bei **allen** Stufen mit und wird pro
+Spielerprofil gespeichert.
+
+## Training (`train.bat`)
+
+Das Training läuft ohne Fenster und so schnell der PC kann (ein Kampf dauert etwa 0,1–0,2 s).
+`train.bat` fragt, was trainiert werden soll:
+
+1. **Alle Stufen neu** (3000 Kämpfe, einige Minuten) – Curriculum:
+   Zufalls-Bot (10 %) → Aggressiv-Bot (25 %) → Defensiv-Bot (25 %) → **Self-Play** gegen frühere
+   Versionen von Volt, gemischt mit den Bots (40 %). Unterwegs werden die Stufen gespeichert:
+   **Anfänger** nach Phase 1, **Profi** nach Phase 2, **Champion** am Ende.
+2. **Champion weiter** (1000 Kämpfe) – baut auf dem aktuellen Champion auf, auch auf dem, was er
+   live gegen dich gelernt hat.
+
+Die Konsole zeigt alle 100 Kämpfe Siegquote, durchschnittliche Belohnung und Größe der Q-Tabelle.
+Danach liegen in `server/logs/`: `training.csv` (eine Zeile pro Kampf), `lernkurve.png`
+(Siegquote und Belohnung über die Zeit) und `training_summary.json` (Siegquoten der fertigen KI).
+
+Eigene Länge: `train.bat --episoden 5000` oder `train.bat --weiter --episoden 2000`.
 
 ## Grafik
 

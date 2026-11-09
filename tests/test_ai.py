@@ -7,7 +7,7 @@ import pytest
 from ai.brain import Brain
 from ai.predictor import ActionPredictor
 from ai.q_agent import QAgent
-from ai.reward import RewardTracker
+from ai.reward import RewardTracker, stats_of
 from ai.scripted_bots import AggressiveBot, RandomBot
 from ai.tactical_fsm import ALLOWED_ACTIONS, TRANSITIONS, Tactic, TacticalFSM
 from ai.training import play_match, train_against
@@ -169,17 +169,26 @@ def test_engine_reports_new_actions_once():
 # -------------------------------------------------------------------- Reward
 def test_reward_for_hit_and_ko():
     engine = make_engine(distance=40)
-    tracker = RewardTracker(me_index=0)
-    tracker.reset(engine)
+    tracker = RewardTracker()
+    tracker.step_reward(stats_of(engine, 0))   # Startwerte merken
     press(engine, Action.JAB)
     run(engine, ticks=10)
-    assert tracker.step_reward(engine) == pytest.approx(config.ATTACKS["JAB"]["damage"])
-    engine.winner, engine.result_reason = 0, "KO"
-    assert tracker.final_reward(engine) == config.REWARD["win_ko"]
-    assert RewardTracker(me_index=1).final_reward(engine) == config.REWARD["lose_ko"]
+    assert tracker.step_reward(stats_of(engine, 0)) == pytest.approx(config.ATTACKS["JAB"]["damage"])
+    assert RewardTracker.final_reward("sieg", "KO") == config.REWARD["win_ko"]
+    assert RewardTracker.final_reward("niederlage", "KO") == config.REWARD["lose_ko"]
+    assert RewardTracker.final_reward("sieg", "PUNKTE") == config.REWARD["win_points"]
+    assert RewardTracker.final_reward("unentschieden", "PUNKTE") == 0.0
 
 
 # --------------------------------------------------------------------- Brain
+def test_decision_info_survives_json():
+    from ai.brain import DecisionInfo
+    info = DecisionInfo(tactic="KONTER", q_values={Action.JAB: 1.25, Action.HOOK: -2.0},
+                        chosen=Action.JAB, predicted=Action.DUCK, predicted_probability=0.62,
+                        transitions={"AGGRESSIV>KONTER": 3})
+    again = DecisionInfo.from_dict(json.loads(json.dumps(info.to_dict())))
+    assert again == info
+
 def test_brain_waits_during_intro():
     engine = Engine(intro_ticks=10)
     brain = Brain(QAgent(seed=1))
@@ -220,6 +229,7 @@ def test_brain_feeds_predictor_with_opponent_actions():
     engine = make_engine()
     events = press(engine, Action.JAB, Action.BLOCK)
     brain.on_events(events, engine)
+    brain.choose_action(engine, 1)                # geht mit dem nächsten Tick an die Vorhersage
     assert brain.predictor.totals == {"JAB": 1}   # nur der Gegner (links), nicht die KI selbst
 
 

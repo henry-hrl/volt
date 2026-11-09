@@ -18,7 +18,9 @@ def app(monkeypatch):
     monkeypatch.setitem(os.environ, "SDL_VIDEODRIVER", "dummy")
     pygame.init()
     pygame.display.set_mode((320, 180))
-    return App()
+    app = App()
+    app.use_server = False   # Tests sprechen nie mit einem echten KI-Server
+    return app
 
 
 def key(scene, k):
@@ -115,6 +117,6 @@ def test_champion_saves_what_it_learned(app):
         fight.update()
     engine._finish(0, "KO", [])  # Kampf beenden
     fight.update()
-    assert fight.match_finished and fight.brain.agent.episodes == 1
+    assert fight.match_finished and fight.ai.brain.agent.episodes == 1
     assert model_path("champion").exists()
     assert profile_path().exists()

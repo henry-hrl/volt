@@ -128,10 +128,14 @@ CONTROLS = {
 }
 
 # ---------------------------------------------------------------------------
-# Netzwerk (wird ab Meilenstein 4 benutzt)
+# Netzwerk: Spiel <-> KI-Server (WebSocket auf diesem PC)
 # ---------------------------------------------------------------------------
 SERVER_HOST = "localhost"
 SERVER_PORT = 8765
+SERVER_CONNECT_TIMEOUT = 0.6   # Sekunden: so lange wird beim Kampfstart auf den Server gewartet
+SERVER_REPLY_WAIT = 0.004      # Sekunden: so lange wartet ein Tick höchstens auf die Antwort
+SERVER_MAX_LAG_TICKS = 15      # so viele unbeantwortete Ticks -> Server gilt als zu langsam
+SERVER_TIMEOUT = 0.5           # Sekunden ohne Antwort -> Server gilt als ausgefallen
 
 # ---------------------------------------------------------------------------
 # KI: Beobachtung, Entscheidungen, Lernen
@@ -139,6 +143,7 @@ SERVER_PORT = 8765
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL_DIR = PROJECT_ROOT / "server" / "models"           # Q-Tabellen als JSON
 PROFILE_DIR = MODEL_DIR / "profiles"                       # Vorhersage-Statistik pro Spieler
+LOG_DIR = PROJECT_ROOT / "server" / "logs"                 # Trainings-CSV, Lernkurve, Kampf-Protokoll
 DEFAULT_PROFILE = "standard"
 
 # Diskretisierung (aus vielen genauen Zahlen werden wenige Stufen -> kleine Q-Tabelle)

@@ -38,6 +38,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="Mit welchem Bildschirm das Spiel startet")
     parser.add_argument("--difficulty", default="profi", choices=list(config.DIFFICULTIES))
     parser.add_argument("--screenshot", help="Am Ende ein Bildschirmfoto in diese Datei speichern")
+    parser.add_argument("--offline", action="store_true", help="KI-Server nicht benutzen")
+    parser.add_argument("--server", action="store_true",
+                        help="Im Smoke-Test trotzdem den KI-Server benutzen")
     return parser.parse_args(argv)
 
 
@@ -87,6 +90,7 @@ def run(argv: list[str] | None = None) -> int:
                          config.INTERNAL_HEIGHT * config.UI_SCALE), pygame.SRCALPHA)
     app = App(smoke=args.smoke)
     app.difficulty = args.difficulty
+    app.use_server = not args.offline and (args.server or not args.smoke)
     scene = first_scene(app, args)
 
     clock = pygame.time.Clock()

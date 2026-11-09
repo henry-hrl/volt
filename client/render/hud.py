@@ -72,7 +72,8 @@ class Hud:
                 self.font.draw(ui, "ERSCHÖPFT", (x + (BAR_WIDTH if right else 0), 52),
                                pal.ORANGE, align="right" if right else "left")
         self._draw_clock(ui, engine)
-        self.font.draw(ui, f"KI: {ai_mode}", (UI_WIDTH - 8, UI_HEIGHT - 12), pal.GREY, align="right")
+        mode_color = {"SERVER": pal.GREEN, "OFFLINE": pal.ORANGE}.get(ai_mode, pal.GREY)
+        self.font.draw(ui, f"KI: {ai_mode}", (UI_WIDTH - 8, UI_HEIGHT - 12), mode_color, align="right")
 
     def _draw_clock(self, ui: pygame.Surface, engine: Engine) -> None:
         box = pygame.Rect(0, 4, 60, 34)

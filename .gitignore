@@ -1,0 +1,21 @@
+# Python-Umgebung und Zwischendateien
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Trainings-Logs und Screenshots (werden neu erzeugt)
+server/logs/
+*.log
+screenshots/
+
+# Gelernte Modelle werden bewusst MIT eingecheckt, damit die Schwierigkeitsstufen
+# auf jedem PC sofort funktionieren. Zwischen-Checkpoints nicht:
+server/models/checkpoints/
+
+# Editor / Betriebssystem
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -5,6 +5,8 @@ an EINER Stelle ändern kann, ohne den Code der Engine anfassen zu müssen.
 Alle Zeitangaben sind in "Ticks": Die Engine rechnet mit festen 60 Ticks pro Sekunde.
 """
 
+from pathlib import Path
+
 # ---------------------------------------------------------------------------
 # Zeit
 # ---------------------------------------------------------------------------
@@ -90,14 +92,17 @@ INPUT_BUFFER_TICKS = 8     # So lange "merkt" sich das Spiel einen zu früh gedr
 PLAYER_NAME = "Du"
 AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)
 
-# Schwierigkeitsstufen. Ab Meilenstein 4 gehört zu jeder Stufe ein trainiertes Modell.
-# Bis dahin kämpft ein einfacher Scripted Bot ("fallback_bot").
+# Schwierigkeitsstufen: Jede Stufe hat ein eigenes Q-Learning-Modell (server/models/<stufe>.json)
+# und eigene Einstellungen für die KI:
+#   epsilon        = Anteil zufälliger Entscheidungen (mehr Zufall = mehr Fehler)
+#   reaction_ticks = Reaktionszeit: die KI "sieht" den Kampf so viele Ticks verspätet
+#   learn_live     = lernt die KI während des Kampfes gegen dich weiter?
 DIFFICULTIES = {
-    "anfaenger": {"label": "Anfänger", "fallback_bot": "zufall",
+    "anfaenger": {"label": "Anfänger", "epsilon": 0.30, "reaction_ticks": 18, "learn_live": False,
                   "description": "Wenig trainiert, macht viele Fehler."},
-    "profi": {"label": "Profi", "fallback_bot": "aggressiv",
-              "description": "Mittel trainiert, geht ordentlich nach vorne."},
-    "champion": {"label": "Champion", "fallback_bot": "defensiv",
+    "profi": {"label": "Profi", "epsilon": 0.10, "reaction_ticks": 12, "learn_live": False,
+              "description": "Mittel trainiert, reagiert schneller."},
+    "champion": {"label": "Champion", "epsilon": 0.03, "reaction_ticks": 8, "learn_live": True,
                  "description": "Lange trainiert, lernt während des Kampfes weiter."},
 }
 
@@ -127,3 +132,46 @@ CONTROLS = {
 # ---------------------------------------------------------------------------
 SERVER_HOST = "localhost"
 SERVER_PORT = 8765
+
+# ---------------------------------------------------------------------------
+# KI: Beobachtung, Entscheidungen, Lernen
+# ---------------------------------------------------------------------------
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MODEL_DIR = PROJECT_ROOT / "server" / "models"           # Q-Tabellen als JSON
+PROFILE_DIR = MODEL_DIR / "profiles"                       # Vorhersage-Statistik pro Spieler
+DEFAULT_PROFILE = "standard"
+
+# Diskretisierung (aus vielen genauen Zahlen werden wenige Stufen -> kleine Q-Tabelle)
+DISTANCE_NEAR = 38         # bis hier: "nah" (Haken trifft)
+DISTANCE_MID = 48          # bis hier: "mittel" (nur der Jab trifft), darüber "weit"
+LEVEL_HIGH = 0.66          # Anteil von HP/Ausdauer: darüber "hoch"
+LEVEL_LOW = 0.33           # darunter "niedrig", dazwischen "mittel"
+
+AI_DECISION_TICKS = 6      # Die KI entscheidet höchstens alle 6 Ticks neu (0,1 Sekunden)
+
+# Q-Learning
+Q_ALPHA = 0.10             # Lernrate: wie stark ein neues Erlebnis den alten Wert verändert
+Q_GAMMA = 0.90             # Diskontfaktor: wie wichtig zukünftige Belohnungen sind
+
+# Taktischer Automat: Schwellen für die Übergänge
+TACTIC_LOW_STAMINA = 20.0      # darunter -> ERHOLEN
+TACTIC_STAMINA_OK = 55.0       # darüber darf ERHOLEN wieder verlassen werden
+TACTIC_BEHIND_HP = 15.0        # so viele HP hinten -> DEFENSIV
+TACTIC_CAUGHT_UP_HP = 5.0      # höchstens so viele HP hinten -> wieder AGGRESSIV
+
+# Markov-Vorhersage
+PREDICTOR_MIN_COUNT = 3    # so viele Beobachtungen braucht ein Kontext, bevor man ihm vertraut
+PREDICTOR_SMOOTHING = 0.5  # "Laplace-Glättung": jede Aktion bekommt einen kleinen Grundwert
+
+# Belohnung (Reward) für das Q-Learning
+REWARD = {
+    "damage_dealt": 1.0,    # pro verursachtem Schadenspunkt
+    "damage_taken": -1.0,   # pro erlittenem Schadenspunkt
+    "block": 1.0,           # pro geblocktem Schlag
+    "dodge": 2.0,           # pro ausgewichenem Schlag
+    "whiff": -0.5,          # pro Schlag ins Leere (verschwendete Ausdauer)
+    "win_ko": 30.0,
+    "lose_ko": -30.0,
+    "win_points": 10.0,
+    "lose_points": -10.0,
+}

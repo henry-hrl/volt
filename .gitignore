@@ -13,6 +13,8 @@ screenshots/
 # Gelernte Modelle werden bewusst MIT eingecheckt, damit die Schwierigkeitsstufen
 # auf jedem PC sofort funktionieren. Zwischen-Checkpoints nicht:
 server/models/checkpoints/
+# Spielerprofile (Vorhersage-Statistik) sind persönlich und werden nicht eingecheckt:
+server/models/profiles/
 
 # Editor / Betriebssystem
 .vscode/

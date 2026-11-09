@@ -46,6 +46,13 @@ class ScriptedBot:
     def decide(self, engine: Engine, my_index: int) -> Action:
         raise NotImplementedError
 
+    # Gleiche Schnittstelle wie das KI-Gehirn (ai/brain.py); Bots lernen nichts.
+    def on_events(self, events, engine: Engine) -> None:
+        pass
+
+    def end_match(self, engine: Engine) -> None:
+        pass
+
     # Hilfsfunktion für alle Bots
     @staticmethod
     def in_reach(engine: Engine, attack: Action) -> bool:

@@ -30,6 +30,18 @@ class Action(Enum):
 
 ATTACK_ACTIONS = (Action.JAB, Action.HOOK, Action.UPPERCUT)
 
+# Deutsche Anzeigenamen (für HUD, KI-Anzeige und Statistik)
+ACTION_LABELS = {
+    Action.NONE: "WARTEN",
+    Action.STEP_FORWARD: "VOR",
+    Action.STEP_BACK: "ZURÜCK",
+    Action.JAB: "JAB",
+    Action.HOOK: "HAKEN",
+    Action.UPPERCUT: "UPPERCUT",
+    Action.BLOCK: "BLOCKEN",
+    Action.DUCK: "DUCKEN",
+}
+
 
 @dataclass(frozen=True)
 class AttackSpec:

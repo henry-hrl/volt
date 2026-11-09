@@ -67,6 +67,16 @@ class TitleScene(Scene):
 
 
 # ---------------------------------------------------------------------------
+def trained_matches(difficulty: str) -> int:
+    """Liest aus der Modelldatei, wie viele Kämpfe diese KI schon gelernt hat."""
+    import json
+    from ai.q_agent import model_path
+    try:
+        return json.loads(model_path(difficulty).read_text(encoding="utf-8")).get("episodes", 0)
+    except (OSError, ValueError):
+        return 0
+
+
 class DifficultyScene(Scene):
     def __init__(self, app):
         super().__init__(app)
@@ -75,6 +85,7 @@ class DifficultyScene(Scene):
         keys = [key for _, key in items]
         if app.difficulty in keys:
             self.menu.selected = keys.index(app.difficulty)
+        self.trained_matches = {key: trained_matches(key) for key in keys}
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -100,8 +111,9 @@ class DifficultyScene(Scene):
             info = config.DIFFICULTIES[key]
             font.draw(ui, f"{config.AI_NAME}: {info['description']}", (UI_WIDTH // 2, 240),
                       pal.WHITE, align="center")
-            font.draw(ui, f"(BIS ZUR LERNENDEN KI: BOT \"{info['fallback_bot']}\")",
-                      (UI_WIDTH // 2, 254), pal.GREY, align="center")
+            matches = self.trained_matches[key]
+            text = f"TRAININGSKÄMPFE: {matches}" if matches else "MODELL NOCH UNTRAINIERT"
+            font.draw(ui, text, (UI_WIDTH // 2, 254), pal.GREY, align="center")
 
 
 # ---------------------------------------------------------------------------

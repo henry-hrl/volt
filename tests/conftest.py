@@ -30,3 +30,12 @@ def press(engine: Engine, left=Action.NONE, right=Action.NONE) -> list:
 @pytest.fixture
 def engine():
     return make_engine()
+
+
+@pytest.fixture(autouse=True)
+def isolated_model_files(tmp_path, monkeypatch):
+    """Tests dürfen die echten Modelle und Spielerprofile nie verändern:
+    Alle Speicherorte zeigen während der Tests in einen leeren Temp-Ordner."""
+    from shared import config
+    monkeypatch.setattr(config, "MODEL_DIR", tmp_path / "models")
+    monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "models" / "profiles")

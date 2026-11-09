@@ -99,3 +99,22 @@ def test_player_keys_reach_the_fighter(app):
     key(fight, pygame.K_j)
     fight.update()
     assert fight.engine.fighters[0].current_attack is not None
+
+
+def test_champion_saves_what_it_learned(app):
+    """Nach dem Kampf speichert der Champion sein Modell und das Spielerprofil."""
+    from ai.predictor import profile_path
+    from ai.q_agent import model_path
+    from shared.actions import Action
+    app.difficulty = "champion"
+    fight = FightScene(app)
+    engine = fight.engine
+    engine.phase_timer = 1
+    fight.player_input.press(Action.JAB)
+    for _ in range(30):          # ein paar Ticks boxen, damit die KI Entscheidungen trifft
+        fight.update()
+    engine._finish(0, "KO", [])  # Kampf beenden
+    fight.update()
+    assert fight.match_finished and fight.brain.agent.episodes == 1
+    assert model_path("champion").exists()
+    assert profile_path().exists()

@@ -185,25 +185,15 @@ class Fighter:
         self.hp = config.MAX_HP
         self.stamina = config.MAX_STAMINA
         self.state = FighterState.IDLE
+        # Abgeleitete Werte des Zustands. Sie werden beim Zustandswechsel EINMAL berechnet
+        # (statt in jedem Tick neu nachgeschlagen) -> das Training läuft deutlich schneller.
+        self.phase = Phase.IDLE                   # grobe Phase (siehe STATE_INFO)
+        self.current_attack: Action | None = None  # Schlag des aktuellen Zustands oder None
+        self.can_act = True                        # nimmt der Kämpfer gerade Eingaben an?
         self.state_timer = 0      # Verbleibende Ticks im aktuellen zeitgesteuerten Zustand
         self.attack_has_hit = False   # Hat der aktuelle Schlag schon getroffen/wurde er abgewehrt?
         self.attack_exhausted = False  # Wurde der aktuelle Schlag ohne genug Ausdauer ausgeführt?
         self.stats = FighterStats()
-
-    # ------------------------------------------------------------------ Abfragen
-    @property
-    def phase(self) -> Phase:
-        return STATE_INFO[self.state][0]
-
-    @property
-    def current_attack(self) -> Action | None:
-        """Der Schlag, zu dem der aktuelle Zustand gehört (oder None)."""
-        return STATE_INFO[self.state][1]
-
-    @property
-    def can_act(self) -> bool:
-        """Kann der Kämpfer gerade eine neue Eingabe annehmen?"""
-        return self.state in ACTIONABLE_STATES
 
     # ------------------------------------------------------------- Übergänge
     def handle(self, trigger, duration: int | None = None) -> bool:
@@ -225,6 +215,8 @@ class Fighter:
         """Betritt einen Zustand und setzt den passenden Timer."""
         self.state = new_state
         phase, attack = STATE_INFO[new_state]
+        self.phase, self.current_attack = phase, attack
+        self.can_act = new_state in ACTIONABLE_STATES
 
         if phase is Phase.STARTUP:
             self._start_attack(attack)
@@ -267,13 +259,17 @@ class Fighter:
     # ---------------------------------------------------------------- Ausdauer
     def regenerate_stamina(self) -> None:
         """Ausdauer erholt sich je nach Zustand unterschiedlich schnell."""
-        regen = {
-            Phase.IDLE: config.STAMINA_REGEN_IDLE,
-            Phase.WALK: config.STAMINA_REGEN_MOVING,
-            Phase.BLOCK: config.STAMINA_REGEN_GUARD,
-            Phase.DUCK: config.STAMINA_REGEN_GUARD,
-        }.get(self.phase, 0.0)
-        self.stamina = min(config.MAX_STAMINA, self.stamina + regen)
+        phase = self.phase
+        if phase is Phase.IDLE:
+            regen = config.STAMINA_REGEN_IDLE
+        elif phase is Phase.WALK:
+            regen = config.STAMINA_REGEN_MOVING
+        elif phase is Phase.BLOCK or phase is Phase.DUCK:
+            regen = config.STAMINA_REGEN_GUARD
+        else:
+            return  # Während Schlägen und Hitstun keine Erholung
+        if self.stamina < config.MAX_STAMINA:
+            self.stamina = min(config.MAX_STAMINA, self.stamina + regen)
 
     # ------------------------------------------------------------------ Runden
     def reset_for_round(self) -> None:

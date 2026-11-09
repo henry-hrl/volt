@@ -39,6 +39,7 @@ class MatchPhase(Enum):
 class EventKind(Enum):
     """Arten von Ereignissen, über die die Engine den Client informiert (für Effekte/Sound)."""
 
+    ACTION = "ACTION"              # Ein Kämpfer hat per Eingabe eine NEUE Aktion begonnen
     ATTACK_START = "ATTACK_START"
     HIT = "HIT"
     BLOCK = "BLOCK"
@@ -155,7 +156,11 @@ class Engine:
         """Gibt die Eingabe an den Automaten des Kämpfers weiter."""
         if not fighter.can_act:
             return
-        if fighter.handle(action) and action.is_attack:
+        if not fighter.handle(action):
+            return  # nichts geändert (z. B. Block wird weiter gehalten)
+        # ACTION-Ereignisse nutzt die KI, um das Verhalten des Gegners zu lernen.
+        events.append(GameEvent(EventKind.ACTION, attacker=fighter.index, action=action))
+        if action.is_attack:
             events.append(GameEvent(EventKind.ATTACK_START, attacker=fighter.index, action=action))
 
     def _move_fighters(self) -> None:

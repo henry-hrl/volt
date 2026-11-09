@@ -4,9 +4,9 @@ Informatik-Projekt zum Thema **Künstliche Intelligenz und Automaten** (Abgabe 1
 Du boxt in einer 2D-Seitenansicht gegen einen KI-Boxer. Die KI ist als endlicher Zustandsautomat
 aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
-> **Stand: Meilenstein 2 – Retro-Grafik & Spielgefühl.** Pixel-Boxer, Ring mit Publikum,
-> Pixel-Schrift, Effekte und Menüs sind fertig. Gegner ist noch ein fest programmierter Bot;
-> die lernende KI, der Server und der Sound folgen in den nächsten Meilensteinen.
+> **Stand: Meilenstein 3 – KI lokal.** Der KI-Boxer „Volt“ entscheidet mit einem taktischen
+> Automaten, einer Markov-Vorhersage und Q-Learning. Die KI läuft noch direkt im Spiel
+> („KI: OFFLINE“); KI-Server, Self-Play-Training, Automaten-Grafik und Sound folgen.
 
 ## Installation (einmalig)
 
@@ -39,8 +39,6 @@ Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
 Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
 (Sieger, Treffer, Trefferquote, Blocks …) → Revanche oder Hauptmenü.
-Bis die lernende KI fertig ist, steht hinter jeder Stufe ein Bot: Anfänger = Zufall,
-Profi = Aggressiv, Champion = Defensiv.
 
 ## Steuerung
 
@@ -52,7 +50,7 @@ Profi = Aggressiv, Champion = Defensiv.
 | L | Uppercut (langsam, viel Schaden, trifft geduckte Gegner doppelt) |
 | S (halten) | Ducken (weicht Jab und Haken aus) |
 | Leertaste (halten) | Blocken (wenig Schaden, kostet Ausdauer) |
-| F1 | Automaten-Zustände der Kämpfer ein/aus |
+| F1 | KI-Gehirn (Taktik, Vorhersage, Q-Werte) und Automaten-Zustände ein/aus |
 | F11 | Vollbild |
 | Esc | Pause-Menü (Weiter / Aufgeben / Beenden) |
 | W/S + Enter | In Menüs auswählen und bestätigen |
@@ -79,7 +77,15 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   actions.py   die Aktionen (Jab, Haken, Block, ...)
   fighter.py   der Kämpfer als endlicher Automat (Übergangstabelle TRANSITIONS)
   engine.py    deterministische Kampfsimulation mit 60 Ticks pro Sekunde
-ai/       KI (bisher: scripted_bots.py mit drei einfachen Gegnern)
+  observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
+ai/       die KI
+  tactical_fsm.py  taktischer Automat (AGGRESSIV / DEFENSIV / KONTER / ERHOLEN)
+  predictor.py     Markov-Vorhersage der nächsten Spieleraktion
+  q_agent.py       tabellarisches Q-Learning (Q-Tabelle als JSON)
+  reward.py        Belohnung für das Lernen
+  brain.py         verbindet Automat + Vorhersage + Q-Learning zu einer Entscheidung
+  scripted_bots.py drei einfache Gegner (Zufall, Aggressiv, Defensiv) fürs Training
+  training.py      Kämpfe ohne Grafik austragen (Grundlage fürs Training)
 client/   das Spiel mit Fenster (pygame-ce)
   main.py          Hauptschleife, Fixed Timestep, Smoke-Test
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
@@ -88,9 +94,33 @@ client/   das Spiel mit Fenster (pygame-ce)
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken)
 server/   KI-Server und Training (ab Meilenstein 4)
+  models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
+  models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
 tests/    automatische Tests (pytest)
 docs/     Erklär-Doku für die Präsentation (Meilenstein 7)
 ```
+
+## Die KI in Kürze
+
+Volt entscheidet etwa alle 0,1 Sekunden neu, wenn sein Boxer handlungsfähig ist. Er sieht den
+Kampf mit einer **Reaktionszeit** (8–18 Ticks, je nach Stufe), damit er fair bleibt.
+
+1. **Taktischer Automat** (`ai/tactical_fsm.py`): Aus der Situation werden Signale berechnet
+   (z. B. `AUSDAUER_NIEDRIG`, `LUECKE`, `RUECKSTAND`). Eine Übergangstabelle bestimmt daraus die Taktik:
+   AGGRESSIV, DEFENSIV, KONTER oder ERHOLEN. Jede Taktik erlaubt nur bestimmte Aktionen.
+2. **Vorhersage** (`ai/predictor.py`): Volt zählt, welche Aktion du nach deinen letzten 1–2 Aktionen
+   machst (Markov-Kette), und schätzt so deine nächste Aktion.
+3. **Q-Learning** (`ai/q_agent.py`): Unter den erlaubten Aktionen wählt Volt die mit dem höchsten
+   Q-Wert. Nach jeder Entscheidung wird der Wert mit der Belohnung verbessert:
+   `Q(s,a) ← Q(s,a) + α·(r + γ·max Q(s',a') − Q(s,a))`.
+
+| Stufe | Zufall (ε) | Reaktionszeit | Lernt im Kampf weiter |
+|---|---|---|---|
+| Anfänger | 30 % | 18 Ticks (0,30 s) | nein |
+| Profi | 10 % | 12 Ticks (0,20 s) | nein |
+| Champion | 3 % | 8 Ticks (0,13 s) | ja, speichert nach jedem Kampf |
+
+Probetraining in der Konsole: `.venv\Scripts\python.exe -m ai.training --episodes 200 --gegner zufall`
 
 ## Grafik
 

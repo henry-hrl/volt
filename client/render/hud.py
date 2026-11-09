@@ -1,96 +1,118 @@
-"""HUD (Lebens-/Ausdauerbalken, Uhr, Texte) für Meilenstein 1.
+"""HUD: Lebens- und Ausdauerbalken, Ringuhr, Namen und große Einblendungen.
 
-Die Texte werden direkt auf das große Fenster gezeichnet (scharfe Systemschrift).
-In Meilenstein 2 kommt eine eigene Pixel-Schrift.
+Alles wird auf die UI-Ebene (640x360) mit der Pixel-Schrift gezeichnet.
+Der Lebensbalken hat eine "Schadensspur": Ein heller Rest zeigt kurz, wie viel
+gerade abgezogen wurde. So sieht man auch schnelle Treffer gut.
 """
 
 from __future__ import annotations
 
 import pygame
 
+from client.render import palette as pal
+from client.render.pixel_font import PixelFont
 from shared import config
+from shared.actions import attack_spec, Action
 from shared.engine import Engine
-from shared.fighter import Fighter
 
-WHITE = (240, 240, 240)
-GREY = (150, 150, 160)
-HP_COLOR = (230, 60, 60)
-STAMINA_COLOR = (240, 200, 60)
-BAR_BACK = (40, 40, 50)
+BAR_WIDTH = 250
+UI_WIDTH = config.INTERNAL_WIDTH * config.UI_SCALE
+UI_HEIGHT = config.INTERNAL_HEIGHT * config.UI_SCALE
 
 
 class Hud:
-    """Zeichnet alle Anzeigen. Hält nur die Schriftarten, sonst keinen Zustand."""
+    def __init__(self, font: PixelFont):
+        self.font = font
+        self.trail_hp = [config.MAX_HP, config.MAX_HP]  # langsam nachlaufender Wert
 
-    def __init__(self, scale: int):
-        self.scale = scale
-        self.font_small = pygame.font.Font(None, 28)
-        self.font_big = pygame.font.Font(None, 48)
-        self.font_huge = pygame.font.Font(None, 110)
+    def update(self, engine: Engine) -> None:
+        for i, fighter in enumerate(engine.fighters):
+            if self.trail_hp[i] > fighter.hp:
+                self.trail_hp[i] = max(fighter.hp, self.trail_hp[i] - 0.4)
+            else:
+                self.trail_hp[i] = fighter.hp
 
-    # ------------------------------------------------------------- Hilfen
-    def text(self, surface, message, font, color=WHITE, center=None, topleft=None, topright=None):
-        image = font.render(message, True, color)
-        rect = image.get_rect()
-        if center:
-            rect.center = center
-        elif topright:
-            rect.topright = topright
-        else:
-            rect.topleft = topleft or (0, 0)
-        surface.blit(image, rect)
+    # ---------------------------------------------------------------- Balken
+    @staticmethod
+    def _bar(ui, x, y, width, height, fraction, color, align_right, trail=None) -> None:
+        pygame.draw.rect(ui, pal.BLACK, (x - 2, y - 2, width + 4, height + 4))
+        pygame.draw.rect(ui, pal.NIGHT, (x, y, width, height))
 
-    def _bar(self, surface, x, y, width, height, fraction, color, align_right=False):
-        pygame.draw.rect(surface, BAR_BACK, (x, y, width, height))
-        filled = int(width * max(0.0, min(1.0, fraction)))
-        fill_x = x + width - filled if align_right else x
-        pygame.draw.rect(surface, color, (fill_x, y, filled, height))
-        pygame.draw.rect(surface, WHITE, (x, y, width, height), 2)
+        def fill(frac, col):
+            filled = int(width * max(0.0, min(1.0, frac)))
+            left = x + width - filled if align_right else x
+            pygame.draw.rect(ui, col, (left, y, filled, height))
+            return left, filled
 
-    # ------------------------------------------------------------- HUD
-    def draw(self, surface: pygame.Surface, engine: Engine, names: tuple[str, str],
-             ai_mode: str) -> None:
-        width = surface.get_width()
-        bar_width = 440
+        if trail is not None:
+            fill(trail, pal.WHITE)
+        left, filled = fill(fraction, color)
+        if filled > 2:  # heller Streifen oben = Retro-Glanz
+            pygame.draw.line(ui, pal.WHITE if color != pal.WHITE else pal.GREY,
+                             (left, y + 1), (left + filled - 1, y + 1))
+        for seg in range(x + 25, x + width, 25):  # Segmente wie bei alten Automaten
+            pygame.draw.line(ui, pal.BLACK, (seg, y), (seg, y + height - 1))
+
+    def draw(self, ui: pygame.Surface, engine: Engine, names: tuple[str, str],
+             ai_mode: str, tick: int) -> None:
+        jab_cost = attack_spec(Action.JAB).stamina_cost
         for fighter, name in zip(engine.fighters, names):
             right = fighter.index == 1
-            x = width - 20 - bar_width if right else 20
-            self._bar(surface, x, 20, bar_width, 26, fighter.hp / config.MAX_HP, HP_COLOR, right)
-            self._bar(surface, x, 52, bar_width, 12, fighter.stamina / config.MAX_STAMINA,
-                      STAMINA_COLOR, right)
-            label_pos = {"topright": (width - 20, 70)} if right else {"topleft": (20, 70)}
-            self.text(surface, name, self.font_small, **label_pos)
+            x = UI_WIDTH - 16 - BAR_WIDTH if right else 16
+            name_color = pal.AI_COLOR if right else pal.PLAYER_COLOR
+            self.font.draw(ui, name, (UI_WIDTH - 16 if right else 16, 6), name_color, scale=2,
+                           align="right" if right else "left")
+            self._bar(ui, x, 24, BAR_WIDTH, 12, fighter.hp / config.MAX_HP, pal.RED, right,
+                      trail=self.trail_hp[fighter.index] / config.MAX_HP)
+            exhausted = fighter.stamina < jab_cost
+            stamina_color = pal.ORANGE if exhausted and (tick // 8) % 2 else pal.YELLOW
+            self._bar(ui, x, 42, BAR_WIDTH, 5, fighter.stamina / config.MAX_STAMINA,
+                      stamina_color, right)
+            if exhausted:
+                self.font.draw(ui, "ERSCHÖPFT", (x + (BAR_WIDTH if right else 0), 52),
+                               pal.ORANGE, align="right" if right else "left")
+        self._draw_clock(ui, engine)
+        self.font.draw(ui, f"KI: {ai_mode}", (UI_WIDTH - 8, UI_HEIGHT - 12), pal.GREY, align="right")
 
-        self.text(surface, str(engine.seconds_left), self.font_big, center=(width // 2, 34))
-        self.text(surface, f"Runde {engine.round}/{config.ROUNDS}", self.font_small, GREY,
-                  center=(width // 2, 66))
-        self.text(surface, f"KI: {ai_mode}", self.font_small, GREY, topright=(width - 20, 92))
+    def _draw_clock(self, ui: pygame.Surface, engine: Engine) -> None:
+        box = pygame.Rect(0, 4, 60, 34)
+        box.centerx = UI_WIDTH // 2
+        pygame.draw.rect(ui, pal.BLACK, box)
+        pygame.draw.rect(ui, pal.YELLOW, box, 2)
+        color = pal.RED if engine.seconds_left <= 10 else pal.WHITE
+        self.font.draw(ui, f"{engine.seconds_left:02d}", (box.centerx, box.top + 7), color, scale=3,
+                       align="center")
+        self.font.draw(ui, f"RUNDE {engine.round}/{config.ROUNDS}", (box.centerx, box.bottom + 4),
+                       pal.GREY, align="center")
 
-    def draw_fighter_states(self, surface: pygame.Surface, engine: Engine) -> None:
-        """Zeigt den Automaten-Zustand beider Kämpfer (Ebene 1). Umschalten mit F1."""
-        height = surface.get_height()
-        for fighter in engine.fighters:
-            self._state_line(surface, fighter, height)
+    def draw_states(self, ui: pygame.Surface, engine: Engine, names: tuple[str, str]) -> None:
+        """Ebene-1-Automat: aktueller Zustand beider Kämpfer (F1 schaltet um)."""
+        for fighter, name in zip(engine.fighters, names):
+            timer = f" ({fighter.state_timer})" if fighter.state_timer else ""
+            text = f"{name}: {fighter.state.value}{timer}"
+            if fighter.index == 0:
+                self.font.draw(ui, text, (8, UI_HEIGHT - 24), pal.PLAYER_COLOR)
+            else:
+                self.font.draw(ui, text, (UI_WIDTH - 8, UI_HEIGHT - 24), pal.AI_COLOR, align="right")
 
-    def _state_line(self, surface, fighter: Fighter, height: int) -> None:
-        timer = f" ({fighter.state_timer})" if fighter.state_timer else ""
-        message = f"Zustand: {fighter.state.value}{timer}"
-        if fighter.index == 0:
-            self.text(surface, message, self.font_small, topleft=(20, height - 40))
-        else:
-            self.text(surface, message, self.font_small, topright=(surface.get_width() - 20, height - 40))
-
-    @staticmethod
-    def dim_screen(surface: pygame.Surface, alpha: int = 170) -> None:
-        """Dunkelt das Bild ab, damit Texte darüber gut lesbar sind."""
-        shade = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-        shade.fill((0, 0, 0, alpha))
-        surface.blit(shade, (0, 0))
-
-    def draw_banner(self, surface: pygame.Surface, message: str, sub: str = "") -> None:
-        """Große Einblendung in der Bildmitte (z. B. "RUNDE 1", "K.O.!")."""
-        center_x, center_y = surface.get_width() // 2, surface.get_height() // 2 - 60
-        self.text(surface, message, self.font_huge, (0, 0, 0), center=(center_x + 4, center_y + 4))
-        self.text(surface, message, self.font_huge, WHITE, center=(center_x, center_y))
+    # ----------------------------------------------------------- Einblendungen
+    def banner(self, ui: pygame.Surface, text: str, color=pal.WHITE, sub: str = "",
+               scale: int = 6, y: int = 110) -> None:
+        self.font.draw(ui, text, (UI_WIDTH // 2, y), color, scale=scale, align="center")
         if sub:
-            self.text(surface, sub, self.font_small, WHITE, center=(center_x, center_y + 60))
+            self.font.draw(ui, sub, (UI_WIDTH // 2, y + 8 * scale + 6), pal.WHITE, scale=1,
+                           align="center")
+
+
+def dim(ui: pygame.Surface, alpha: int = 160) -> None:
+    """Dunkelt alles darunter ab (für Pause und Menüs)."""
+    shade = pygame.Surface(ui.get_size(), pygame.SRCALPHA)
+    shade.fill((*pal.BLACK, alpha))
+    ui.blit(shade, (0, 0))
+
+
+def panel(ui: pygame.Surface, rect: pygame.Rect, border=pal.YELLOW) -> None:
+    """Dunkler Kasten mit Rahmen, z. B. hinter Menüs."""
+    pygame.draw.rect(ui, pal.BLACK, rect)
+    pygame.draw.rect(ui, border, rect, 2)
+    pygame.draw.rect(ui, pal.PURPLE, rect.inflate(-6, -6), 1)

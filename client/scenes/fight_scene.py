@@ -1,4 +1,4 @@
-"""Die Kampf-Szene: verbindet Tastatur, Gegner (Bot), Engine und Darstellung.
+"""Die Kampf-Szene: verbindet Tastatur, Gegner, Engine, Effekte und Darstellung.
 
 Wichtig: Diese Szene enthält KEINE Kampfregeln. Sie sammelt nur die Eingaben,
 gibt sie an die Engine weiter und zeichnet anschließend den Zustand der Engine.
@@ -8,16 +8,21 @@ from __future__ import annotations
 
 import pygame
 
-from ai.scripted_bots import BOT_TYPES, AggressiveBot, ScriptedBot
+from ai.scripted_bots import BOT_TYPES, ScriptedBot
 from client.input_handler import PlayerInput
-from client.render.hud import Hud
-from client.render.placeholder import draw_world
-from client.scenes.base import Scene
+from client.render import palette as pal
+from client.render.effects import Effects
+from client.render.hud import UI_WIDTH, Hud, dim, panel
+from client.render.ring import FLOOR_Y
+from client.scenes.base import MENU_BACK, Menu, Scene
 from shared import config
 from shared.actions import Action
 from shared.engine import Engine, EventKind, MatchPhase
+from shared.fighter import Phase
 
-FIGHT_BANNER_TICKS = 45  # So lange steht "FIGHT!" nach Rundenbeginn im Bild
+FIGHT_BANNER_TICKS = 45      # So lange steht "FIGHT!" nach Rundenbeginn im Bild
+POINTS_RESULT_DELAY = 120    # Wartezeit bis zum Ergebnis bei Punktentscheidung
+SKINS = ("player", "ai")
 
 
 def build_key_map() -> dict[int, str]:
@@ -26,22 +31,27 @@ def build_key_map() -> dict[int, str]:
 
 
 class FightScene(Scene):
-    def __init__(self, hud: Hud, bot_name: str = "aggressiv", left_bot: ScriptedBot | None = None):
-        super().__init__()
-        self.hud = hud
-        self.bot_name = bot_name
+    def __init__(self, app, left_bot: ScriptedBot | None = None):
+        super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
         self.key_map = build_key_map()
         self.show_states = True           # F1: Automaten-Zustände ein/aus
         self.paused = False
-        self.start_match()
-
-    def start_match(self) -> None:
+        self.pause_menu = Menu([("WEITER", "resume"), ("AUFGEBEN", "give_up"),
+                                ("SPIEL BEENDEN", "quit")])
         self.engine = Engine()
-        self.bot = BOT_TYPES[self.bot_name](seed=None)
+        bot_name = config.DIFFICULTIES[app.difficulty]["fallback_bot"]
+        self.bot = BOT_TYPES[bot_name](seed=None)
         self.player_input = PlayerInput()
+        self.effects = Effects()
+        self.hud = Hud(app.font)
         self.fight_banner = 0
-        self.last_events = []
+        self.end_timer = 0
+
+    @property
+    def names(self) -> tuple[str, str]:
+        left = "BOT" if self.left_bot else config.PLAYER_NAME.upper()
+        return left, config.AI_NAME.upper()
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -52,97 +62,116 @@ class FightScene(Scene):
             if control in Action.__members__:
                 self.player_input.release(Action[control])
             return
-
-        if control == "PAUSE":
-            self._toggle_pause()
+        if self.paused:
+            self._handle_pause_key(event.key)
+        elif control == "PAUSE":
+            self._set_paused(True)
         elif control == "FSM_VIEW":
             self.show_states = not self.show_states
-        elif self.paused and event.key == pygame.K_q:
-            self.quit_requested = True
-        elif self.engine.is_over:
-            self._handle_result_keys(event.key)
         elif control in Action.__members__:
             self.player_input.press(Action[control])
 
-    def _toggle_pause(self) -> None:
-        self.paused = not self.paused
+    def _set_paused(self, paused: bool) -> None:
+        self.paused = paused
+        self.pause_menu.selected = 0
         self.player_input.clear()
 
-    def _handle_result_keys(self, key: int) -> None:
-        if key == pygame.K_RETURN:
-            self.start_match()
-        elif key == pygame.K_b:  # nächsten Bot-Typ wählen
-            names = list(BOT_TYPES)
-            self.bot_name = names[(names.index(self.bot_name) + 1) % len(names)]
-            self.start_match()
+    def _handle_pause_key(self, key: int) -> None:
+        choice = self.pause_menu.handle_key(key)
+        if choice == "resume" or key in MENU_BACK:
+            self._set_paused(False)
+        elif choice == "give_up":
+            from client.scenes.menus import TitleScene
+            self.next_scene = TitleScene(self.app)
+        elif choice == "quit":
+            self.quit_requested = True
 
     # -------------------------------------------------------------- Logik
     def update(self) -> None:
-        if self.paused or self.engine.is_over:
+        super().update()
+        if self.paused:
             return
-        player = self.engine.fighters[0]
-        if self.left_bot is not None:
-            left_action = self.left_bot.choose_action(self.engine, 0)
-        else:
-            left_action = self.player_input.next_action(player.can_act)
-        right_action = self.bot.choose_action(self.engine, 1)
-        self.last_events = self.engine.step(left_action, right_action)
+        self.effects.update()
+        self.hud.update(self.engine)
         self.fight_banner = max(0, self.fight_banner - 1)
-        if any(e.kind is EventKind.ROUND_START for e in self.last_events):
+        if self.engine.is_over:
+            self._count_down_to_result()
+        elif self.effects.hitstop == 0:   # Hitstop: Engine kurz anhalten
+            self._step_engine()
+
+    def _step_engine(self) -> None:
+        engine = self.engine
+        if self.left_bot is not None:
+            left_action = self.left_bot.choose_action(engine, 0)
+        else:
+            left_action = self.player_input.next_action(engine.fighters[0].can_act)
+        right_action = self.bot.choose_action(engine, 1)
+        events = engine.step(left_action, right_action)
+        self.effects.on_events(events, engine)
+        if any(e.kind is EventKind.ROUND_START for e in events):
             self.fight_banner = FIGHT_BANNER_TICKS
 
+    def _count_down_to_result(self) -> None:
+        self.end_timer += 1
+        delay = config.KO_SCENE_DELAY_TICKS if self.engine.result_reason != "PUNKTE" \
+            else POINTS_RESULT_DELAY
+        if self.end_timer >= delay:
+            from client.scenes.result_scene import ResultScene
+            self.app.last_engine = self.engine
+            self.next_scene = ResultScene(self.app, self.engine, self.names)
+
     # ---------------------------------------------------------- Zeichnen
-    @property
-    def names(self) -> tuple[str, str]:
-        left = f"Bot: {self.left_bot.name}" if self.left_bot else "Du"
-        return left, f"Bot: {self.bot.name}"
+    def world_offset(self) -> tuple[int, int]:
+        return self.effects.shake_offset()
 
     def draw_world(self, world: pygame.Surface) -> None:
-        draw_world(world, self.engine)
+        app, engine = self.app, self.engine
+        app.ring.draw_background(world, self.tick, self.effects.excitement)
+        for fighter in engine.fighters:
+            app.ring.draw_shadow(world, fighter.x)
+        # Wer gerade zuschlägt, wird zuletzt (also vorne) gezeichnet.
+        order = sorted(engine.fighters, key=lambda f: f.phase in (Phase.ACTIVE, Phase.RECOVERY))
+        for fighter in order:
+            app.sprites.draw_fighter(world, SKINS[fighter.index], fighter.state, fighter.x, FLOOR_Y,
+                                     fighter.facing, engine.tick_count + fighter.index * 12,
+                                     flash=self.effects.is_flashing(fighter.index))
+        self.effects.draw_world(world)
+        app.ring.draw_foreground(world)
 
-    def draw_overlay(self, screen: pygame.Surface) -> None:
-        self.hud.draw(screen, self.engine, self.names, "Bot (M1)")
+    def draw_ui(self, ui: pygame.Surface) -> None:
+        font = self.app.font
+        self.hud.draw(ui, self.engine, self.names, f"BOT {self.bot.name.upper()}", self.tick)
         if self.show_states:
-            self.hud.draw_fighter_states(screen, self.engine)
-        self._draw_banner(screen)
-
-    def _draw_banner(self, screen: pygame.Surface) -> None:
-        engine = self.engine
+            self.hud.draw_states(ui, self.engine, self.names)
+        self.effects.draw_ui(ui, font)
+        self._draw_banner(ui)
         if self.paused:
-            self.hud.dim_screen(screen)
-            self.hud.draw_banner(screen, "PAUSE", "Esc: weiter   Q: beenden")
-        elif engine.phase is MatchPhase.INTRO:
-            self.hud.draw_banner(screen, f"RUNDE {engine.round}")
-        elif engine.phase is MatchPhase.ROUND_BREAK:
-            self.hud.draw_banner(screen, "PAUSE", f"Runde {engine.round} vorbei - kurz durchatmen")
-        elif engine.is_over:
-            self._draw_result(screen)
-        elif self.fight_banner:
-            self.hud.draw_banner(screen, "FIGHT!")
+            dim(ui)
+            self.hud.banner(ui, "PAUSE", pal.WHITE, scale=5, y=80)
+            panel(ui, pygame.Rect(UI_WIDTH // 2 - 100, 140, 200, 80))
+            self.pause_menu.draw(ui, font, UI_WIDTH // 2, 152, self.tick)
 
-    def _draw_result(self, screen: pygame.Surface) -> None:
+    def _draw_banner(self, ui: pygame.Surface) -> None:
         engine = self.engine
-        self.hud.dim_screen(screen)
-        if engine.winner is None:
-            title, sub = "UNENTSCHIEDEN", engine.result_reason
-        else:
-            title = "K.O.!" if engine.result_reason == "KO" else "ENTSCHEIDUNG"
-            reason = "durch K.O." if engine.result_reason == "KO" else "nach Punkten"
-            sub = f"Sieger {reason}: {self.names[engine.winner]}"
-        self.hud.draw_banner(screen, title, sub)
-
-        y = screen.get_height() // 2 + 40
-        for fighter, name in zip(engine.fighters, self.names):
-            s = fighter.stats
-            line = (f"{name}: Treffer {s.punches_landed}/{s.punches_thrown} "
-                    f"({s.accuracy:.0%})  Schaden {s.damage_dealt:.0f}  "
-                    f"Blocks {s.blocks}  Ausgewichen {s.dodges}  Konter {s.counters}")
-            self.hud.text(screen, line, self.hud.font_small, center=(screen.get_width() // 2, y))
-            y += 30
-        self.hud.text(screen, "Enter: Revanche   B: anderer Bot   Esc+Q: beenden",
-                      self.hud.font_small, (150, 150, 160), center=(screen.get_width() // 2, y + 20))
+        if engine.phase is MatchPhase.INTRO:
+            text = "LETZTE RUNDE" if engine.round == config.ROUNDS else f"RUNDE {engine.round}"
+            self.hud.banner(ui, text, pal.WHITE, scale=5)
+        elif engine.phase is MatchPhase.ROUND_BREAK:
+            left, right = (f.stats.punches_landed for f in engine.fighters)
+            self.hud.banner(ui, "PAUSE", pal.WHITE, scale=5,
+                            sub=f"RUNDE {engine.round} VORBEI   TREFFER {left} : {right}")
+        elif engine.is_over:
+            if engine.result_reason == "PUNKTE":
+                self.hud.banner(ui, "ENDE!", pal.YELLOW, sub="ENTSCHEIDUNG NACH PUNKTEN")
+            else:
+                color = pal.RED if (self.tick // 6) % 2 else pal.YELLOW
+                self.hud.banner(ui, "K.O.!", color, scale=10, y=90)
+        elif self.fight_banner:
+            self.hud.banner(ui, "FIGHT!", pal.YELLOW, scale=7)
 
 
-def make_smoke_scene(hud: Hud) -> FightScene:
+def make_smoke_scene(app) -> FightScene:
     """Smoke-Test: zwei Bots boxen gegeneinander, niemand muss Tasten drücken."""
-    return FightScene(hud, bot_name="defensiv", left_bot=AggressiveBot(seed=1))
+    from ai.scripted_bots import AggressiveBot
+    app.difficulty = "champion"
+    return FightScene(app, left_bot=AggressiveBot(seed=1))

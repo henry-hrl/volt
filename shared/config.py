@@ -80,11 +80,34 @@ BOT_DECISION_TICKS = 10    # Ein Bot entscheidet nur alle paar Ticks neu (wirkt 
 # ---------------------------------------------------------------------------
 # Client / Fenster
 # ---------------------------------------------------------------------------
-INTERNAL_WIDTH = 320       # Interne Retro-Auflösung
+INTERNAL_WIDTH = 320       # Interne Retro-Auflösung für Ring und Kämpfer
 INTERNAL_HEIGHT = 180
 WINDOW_SCALE = 4           # 320x180 * 4 = 1280x720
+UI_SCALE = 2               # Texte/HUD liegen auf einer 640x360-Ebene (doppelt so fein)
 GAME_TITLE = "KI im Ring"
 INPUT_BUFFER_TICKS = 8     # So lange "merkt" sich das Spiel einen zu früh gedrückten Schlag
+
+PLAYER_NAME = "Du"
+AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)
+
+# Schwierigkeitsstufen. Ab Meilenstein 4 gehört zu jeder Stufe ein trainiertes Modell.
+# Bis dahin kämpft ein einfacher Scripted Bot ("fallback_bot").
+DIFFICULTIES = {
+    "anfaenger": {"label": "Anfänger", "fallback_bot": "zufall",
+                  "description": "Wenig trainiert, macht viele Fehler."},
+    "profi": {"label": "Profi", "fallback_bot": "aggressiv",
+              "description": "Mittel trainiert, geht ordentlich nach vorne."},
+    "champion": {"label": "Champion", "fallback_bot": "defensiv",
+                 "description": "Lange trainiert, lernt während des Kampfes weiter."},
+}
+
+# ---------------------------------------------------------------------------
+# Effekte (nur Darstellung, ändern nichts an den Regeln)
+# ---------------------------------------------------------------------------
+SHAKE_TICKS = {"JAB": 0, "HOOK": 6, "UPPERCUT": 10, "COUNTER": 10, "KO": 24}
+HITSTOP_TICKS = {"JAB": 0, "HOOK": 3, "UPPERCUT": 5, "COUNTER": 5, "KO": 12}
+HIT_FLASH_TICKS = 4        # So lange blinkt ein getroffener Kämpfer weiß
+KO_SCENE_DELAY_TICKS = 180  # Nach dem K.O. so lange warten, bevor das Ergebnis kommt
 
 # Steuerung zentral: Aktion -> Tastenname (pygame-Namen, siehe pygame.key.key_code).
 CONTROLS = {

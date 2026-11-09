@@ -1,0 +1,1 @@
+Hier koennen eigene PNG-Sprites liegen: player/<frame>.png oder ai/<frame>.png (97x72, Boxer schaut nach rechts).

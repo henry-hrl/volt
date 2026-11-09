@@ -3,7 +3,7 @@
 Starten:  start_server.bat   (oder: python -m server.server)
 
 Was passiert?
-  * Das Spiel verbindet sich per WebSocket mit ws://localhost:8765.
+  * Das Spiel verbindet sich per WebSocket mit ws://127.0.0.1:8765 (localhost).
   * Für jede Verbindung lädt der Server das Modell der gewählten Schwierigkeitsstufe
     und die Vorhersage-Statistik des Spielerprofils.
   * Jeden Tick schickt das Spiel eine Beobachtung, der Server antwortet mit einer Aktion.

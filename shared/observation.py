@@ -24,11 +24,15 @@ PHASE_LABELS = {
     Phase.HITSTUN: "hitstun", Phase.KO: "hitstun",
 }
 
-# Vorhergesagte Gegner-Aktion, zusammengefasst zu 5 Gruppen (hält die Q-Tabelle klein).
+# Name der Schläge in den Zustandsschlüsseln. Wichtig: Haken und Uppercut müssen
+# unterscheidbar sein – gegen den Haken hilft Ducken, gegen den Uppercut ist Ducken falsch!
+ATTACK_NAMES = {Action.JAB: "jab", Action.HOOK: "haken", Action.UPPERCUT: "uppercut"}
+
+# Vorhergesagte Gegner-Aktion, zusammengefasst zu 6 Gruppen (hält die Q-Tabelle klein).
 PREDICTION_GROUPS = {
     Action.JAB: "jab",
-    Action.HOOK: "schwer",
-    Action.UPPERCUT: "schwer",
+    Action.HOOK: "haken",
+    Action.UPPERCUT: "uppercut",
     Action.BLOCK: "block",
     Action.DUCK: "duck",
     Action.STEP_FORWARD: "bewegung",
@@ -65,24 +69,35 @@ class Situation:
     opp_hp: float
     opp_stamina: float
     opp_phase: Phase
+    opp_attack: Action | None = None   # welchen Schlag der Gegner gerade ausführt (oder None)
 
     @staticmethod
     def capture(engine: Engine, me_index: int) -> "Situation":
         me, opp = engine.fighters[me_index], engine.opponent(me_index)
-        return Situation(engine.distance, me.hp, me.stamina, opp.hp, opp.stamina, opp.phase)
+        return Situation(engine.distance, me.hp, me.stamina, opp.hp, opp.stamina, opp.phase,
+                         opp.current_attack)
+
+
+def opponent_label(situation: Situation) -> str:
+    """Phase des Gegners; beim Ausholen und Zuschlagen mit Schlagart, z. B. "startup_uppercut"."""
+    label = PHASE_LABELS[situation.opp_phase]
+    if situation.opp_phase in (Phase.STARTUP, Phase.ACTIVE) and situation.opp_attack in ATTACK_NAMES:
+        label += "_" + ATTACK_NAMES[situation.opp_attack]
+    return label
 
 
 def observation_key(situation: Situation, predicted: Action | None, tactic: str) -> str:
     """Erzeugt den Zustandsschlüssel für die Q-Tabelle, z. B.
-    "nah|hp:hoch|ausdauer:mittel|gegner_hp:hoch|gegner:recovery|vorhersage:jab|AGGRESSIV"
+    "nah|ausdauer:mittel|gegner:startup_haken|vorhersage:jab|AGGRESSIV"
     """
     prediction = PREDICTION_GROUPS.get(predicted, UNKNOWN_PREDICTION)
+    # Die HP stehen bewusst NICHT im Schlüssel: Den HP-Unterschied berücksichtigt schon der
+    # taktische Automat (Signal RUECKSTAND -> DEFENSIV). So bleibt die Tabelle klein
+    # (3 x 3 x 11 x 6 x 4 = 2376 mögliche Zustände) und die KI lernt viel schneller.
     return "|".join([
         distance_bucket(situation.distance),
-        f"hp:{level(situation.my_hp, config.MAX_HP)}",
         f"ausdauer:{level(situation.my_stamina, config.MAX_STAMINA)}",
-        f"gegner_hp:{level(situation.opp_hp, config.MAX_HP)}",
-        f"gegner:{PHASE_LABELS[situation.opp_phase]}",
+        f"gegner:{opponent_label(situation)}",
         f"vorhersage:{prediction}",
         tactic,
     ])

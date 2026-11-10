@@ -26,6 +26,7 @@ INFO_PANEL = pygame.Rect(392, 52, 236, 268)
 
 
 class StatsScene(Scene):
+    music = "menu"
     def __init__(self, app):
         super().__init__(app)
         # Alles einmal beim Öffnen laden (nicht in jedem Bild)

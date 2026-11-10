@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from ai.predictor import ActionPredictor
 from ai.q_agent import QAgent
 from ai.reward import RewardTracker, outcome_for, stats_of
-from ai.tactical_fsm import TacticalFSM
+from ai.tactical_fsm import TacticalFSM, allowed_actions_for
 from shared import config
 from shared.actions import Action
 from shared.engine import Engine, EventKind, GameEvent, MatchPhase
@@ -128,6 +128,7 @@ class Brain:
         self.match_reward = 0.0
         self.pending_opponent_actions: list[Action] = []
         self.last_stats: tuple[float, ...] | None = None
+        self.last_seen_phase = None   # zuletzt gesehene Phase des Gegners (für den Reflex)
 
     # ------------------------------------------------- Kern: ein Tick
     def step(self, tick: TickInput) -> Action:
@@ -138,9 +139,12 @@ class Brain:
         if not tick.fighting:
             return Action.NONE
         self.history.append(tick.situation)
+        seen = self.history[0]  # Situation vor der Reaktionszeit = was die KI gerade "sieht"
+        reflex = self.last_seen_phase is not None and seen.opp_phase is not self.last_seen_phase
+        self.last_seen_phase = seen.opp_phase
         self.ticks_until_decision -= 1
-        if self.ticks_until_decision <= 0 and tick.can_act:
-            self._decide(tick.stats, self.history[0])  # history[0] = Situation vor der Reaktionszeit
+        if (self.ticks_until_decision <= 0 or reflex) and tick.can_act:
+            self._decide(tick.stats, seen)
         action = self.current_action
         if action.is_attack:
             self.current_action = Action.NONE  # Schläge nur einmal auslösen
@@ -180,7 +184,7 @@ class Brain:
     # -------------------------------------------------------- Entscheidung
     def _decide(self, stats: tuple[float, ...], situation: Situation) -> None:
         tactic = self.tactical.update(situation)
-        allowed = self.tactical.allowed_actions
+        allowed = allowed_actions_for(tactic, situation)
         predicted, probability = self.predictor.predict()
         key = observation_key(situation, predicted, tactic.value)
 

@@ -12,8 +12,9 @@ Eingaben des Automaten sind "Signale", die aus der Kampfsituation berechnet werd
 (z. B. AUSDAUER_NIEDRIG). Die Übergangsfunktion ist wieder eine Tabelle:
     δ(Zustand, Signal) = Folgezustand
 
-Jeder Zustand erlaubt nur bestimmte Aktionen. Das Q-Learning wählt dann die beste
-Aktion INNERHALB dieser Auswahl. So arbeiten Automat und Lernen zusammen.
+Jeder Zustand erlaubt nur bestimmte Aktionen, und ein Reichweiten-Filter streicht Schläge,
+die den Gegner gar nicht erreichen können. Das Q-Learning wählt dann die beste Aktion
+INNERHALB dieser Auswahl. So arbeiten Automat, Regeln und Lernen zusammen.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from __future__ import annotations
 from enum import Enum
 
 from shared import config
-from shared.actions import Action
+from shared.actions import ATTACK_ACTIONS, Action, attack_spec
 from shared.fighter import Phase
 from shared.observation import Situation
 
@@ -78,6 +79,26 @@ ALLOWED_ACTIONS = {
     Tactic.KONTER: (Action.JAB, Action.HOOK, Action.UPPERCUT, Action.STEP_FORWARD),
     Tactic.ERHOLEN: (Action.STEP_BACK, Action.BLOCK, Action.NONE),
 }
+
+
+def allowed_actions_for(tactic: Tactic, situation: Situation) -> tuple[Action, ...]:
+    """Erlaubte Aktionen des Zustands, zusätzlich gefiltert nach dem Abstand ("Reichweiten-Filter"):
+      * Ein Schlag ist nur erlaubt, wenn der Gegner in seiner Reichweite ist
+        (sonst wäre es ein Schlag ins Leere).
+      * Ducken ist nur sinnvoll, wenn der Gegner nah genug ist, um überhaupt zu treffen.
+    Bleibt nichts übrig (z. B. AGGRESSIV, aber der Gegner steht weit weg), geht die KI auf ihn zu."""
+    tolerance = config.AI_REACH_TOLERANCE
+    longest_reach = max(attack_spec(a).reach for a in ATTACK_ACTIONS)
+    allowed = []
+    for action in ALLOWED_ACTIONS[tactic]:
+        if action.is_attack and situation.distance > attack_spec(action).reach + tolerance:
+            continue
+        if action is Action.DUCK and situation.distance > longest_reach + tolerance:
+            continue
+        allowed.append(action)
+    if not allowed:
+        allowed = [Action.STEP_FORWARD] if tactic in (Tactic.AGGRESSIV, Tactic.KONTER) else [Action.NONE]
+    return tuple(allowed)
 
 
 def active_signals(situation: Situation) -> set[Signal]:

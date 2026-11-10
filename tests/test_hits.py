@@ -62,7 +62,8 @@ def test_block_reduces_damage_and_costs_stamina(attack):
     right = engine.fighters[1]
     spec = A[attack.value]
     assert right.hp == pytest.approx(config.MAX_HP - spec["damage"] * spec["block_factor"])
-    assert right.stamina < config.MAX_STAMINA - config.STAMINA_BLOCK_COST + 1.0
+    block_cost = spec["stamina_cost"] * config.BLOCK_STAMINA_SHARE
+    assert right.stamina < config.MAX_STAMINA - block_cost + 1.0
     assert right.state is FighterState.BLOCK  # bleibt in der Deckung
     assert EventKind.BLOCK in kinds(events)
 
@@ -130,3 +131,12 @@ def test_ropes_stop_walking_back():
     run(engine, Action.STEP_BACK, Action.STEP_BACK, ticks=400)
     assert engine.fighters[0].x == config.RING_LEFT
     assert engine.fighters[1].x == config.RING_RIGHT
+
+
+def test_guard_breaks_without_stamina():
+    engine = make_engine(distance=30)
+    engine.fighters[1].stamina = 1.0   # zu wenig, um einen Haken zu blocken
+    events = attack_until_done(engine, Action.HOOK, defender_action=Action.BLOCK)
+    assert engine.fighters[1].hp == pytest.approx(config.MAX_HP - A["HOOK"]["damage"])
+    assert EventKind.GUARD_BREAK in kinds(events)
+    assert engine.fighters[1].state is FighterState.HITSTUN

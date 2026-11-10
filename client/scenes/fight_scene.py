@@ -9,6 +9,7 @@ from __future__ import annotations
 import pygame
 
 from ai.scripted_bots import ScriptedBot
+from client import audio
 from client.input_handler import PlayerInput
 from client.net import AIController
 from client.render import palette as pal
@@ -30,6 +31,26 @@ SKINS = ("player", "ai")
 def build_key_map() -> dict[int, str]:
     """Wandelt config.CONTROLS (Tastennamen) in pygame-Tastencodes um."""
     return {pygame.key.key_code(name): control for control, name in config.CONTROLS.items()}
+
+
+def play_sounds(events) -> None:
+    """Ordnet den Ereignissen der Engine die passenden Chiptune-Klänge zu."""
+    for event in events:
+        if event.kind is EventKind.HIT:
+            if event.counter:
+                audio.play("counter")
+            else:
+                audio.play("hit_light" if event.action is Action.JAB else "hit_heavy")
+        elif event.kind is EventKind.KO:
+            audio.play("ko")
+            audio.play("crowd")
+        else:
+            name = {EventKind.BLOCK: "block", EventKind.DODGE: "dodge",
+                    EventKind.ATTACK_START: "swing", EventKind.ROUND_START: "bell",
+                    EventKind.GUARD_BREAK: "block",
+                    EventKind.ROUND_END: "bell_end"}.get(event.kind)
+            if name:
+                audio.play(name)
 
 
 class FightScene(Scene):
@@ -118,6 +139,7 @@ class FightScene(Scene):
         if self.left_bot is not None:
             self.left_bot.on_events(events, engine)
         self.effects.on_events(events, engine)
+        play_sounds(events)
         if any(e.kind is EventKind.ROUND_START for e in events):
             self.fight_banner = FIGHT_BANNER_TICKS
 

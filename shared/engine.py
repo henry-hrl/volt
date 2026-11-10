@@ -44,6 +44,7 @@ class EventKind(Enum):
     HIT = "HIT"
     BLOCK = "BLOCK"
     DODGE = "DODGE"
+    GUARD_BREAK = "GUARD_BREAK"    # Deckung gebrochen (zu wenig Ausdauer zum Blocken)
     KO = "KO"
     ROUND_START = "ROUND_START"
     ROUND_END = "ROUND_END"
@@ -219,9 +220,14 @@ class Engine:
             damage *= config.EXHAUSTED_DAMAGE_FACTOR
 
         # Block: nur ein kleiner Teil des Schadens kommt durch, kostet aber Ausdauer.
-        if defender_phase is Phase.BLOCK:
+        # Ohne genug Ausdauer bricht die Deckung, dann trifft der Schlag voll.
+        block_cost = spec.stamina_cost * config.BLOCK_STAMINA_SHARE
+        guard_broken = defender_phase is Phase.BLOCK and defender.stamina < block_cost
+        if guard_broken:
+            events.append(GameEvent(EventKind.GUARD_BREAK, attacker.index, defender.index, attack))
+        if defender_phase is Phase.BLOCK and not guard_broken:
             damage *= spec.block_factor
-            defender.stamina = max(0.0, defender.stamina - config.STAMINA_BLOCK_COST)
+            defender.stamina = max(0.0, defender.stamina - block_cost)
             defender.stats.blocks += 1
             self._deal_damage(attacker, defender, damage)
             self._push_back(defender, config.BLOCK_PUSHBACK)

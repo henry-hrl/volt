@@ -201,12 +201,12 @@ class FsmView:
 def _describe_state(state_key: str) -> list[str]:
     """Macht aus dem Zustandsschlüssel der Q-Tabelle drei lesbare Zeilen."""
     parts = state_key.split("|")
-    if len(parts) < 6:
+    values = dict(p.split(":", 1) for p in parts[1:-1] if ":" in p)
+    if len(parts) < 5 or not {"ausdauer", "gegner", "vorhersage"} <= set(values):
         return ["(NOCH KEINE ENTSCHEIDUNG)"]
-    values = dict(p.split(":", 1) for p in parts[1:6])
-    return [f"ABSTAND: {parts[0]}   GEGNER: {values['gegner']}",
-            f"HP: {values['hp']}   AUSDAUER: {values['ausdauer']}",
-            f"GEGNER-HP: {values['gegner_hp']}"]
+    return [f"ABSTAND: {parts[0]}   AUSDAUER: {values['ausdauer']}",
+            f"GEGNER: {values['gegner']}",
+            f"VORHERSAGE-GRUPPE: {values['vorhersage']}"]
 
 
 def _draw_bars(ui, font: PixelFont, values: dict[str, float], chosen: str | None, x: int, y: int,

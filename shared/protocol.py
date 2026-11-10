@@ -22,7 +22,8 @@ hello   : {"type": "hello", "version": 1, "difficulty": "champion", "profile": "
 welcome : {"type": "welcome", "difficulty": "champion", "episodes": 2000, "learn_live": true}
 tick    : {"type": "tick", "t": 512, "fighting": true, "can_act": true,
            "situation": {"distance": 41.0, "my_hp": 80.0, "my_stamina": 55.0,
-                         "opp_hp": 64.0, "opp_stamina": 30.0, "opp_phase": "recovery"},
+                         "opp_hp": 64.0, "opp_stamina": 30.0, "opp_phase": "recovery",
+                         "opp_attack": null},           (Schlag des Gegners, z. B. "HOOK")
            "stats": [12.0, 20.0, 3.0, 1.0, 2.0],      (Schaden ausgeteilt/erhalten, Blocks,
                                                         Ausweicher, Schläge ins Leere)
            "opp_actions": ["JAB"]}                    (neue Aktionen des Spielers)
@@ -69,13 +70,16 @@ def decode(text: str) -> dict:
 def situation_to_dict(situation: Situation) -> dict:
     return {"distance": round(situation.distance, 2), "my_hp": round(situation.my_hp, 2),
             "my_stamina": round(situation.my_stamina, 2), "opp_hp": round(situation.opp_hp, 2),
-            "opp_stamina": round(situation.opp_stamina, 2), "opp_phase": situation.opp_phase.value}
+            "opp_stamina": round(situation.opp_stamina, 2), "opp_phase": situation.opp_phase.value,
+            "opp_attack": situation.opp_attack.value if situation.opp_attack else None}
 
 
 def situation_from_dict(data: dict) -> Situation:
     try:
+        attack = data.get("opp_attack")
         return Situation(float(data["distance"]), float(data["my_hp"]), float(data["my_stamina"]),
-                         float(data["opp_hp"]), float(data["opp_stamina"]), Phase(data["opp_phase"]))
+                         float(data["opp_hp"]), float(data["opp_stamina"]), Phase(data["opp_phase"]),
+                         Action(attack) if attack else None)
     except (KeyError, ValueError, TypeError) as error:
         raise ProtocolError(f"Ungültige Situation: {data}") from error
 

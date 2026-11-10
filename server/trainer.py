@@ -3,14 +3,16 @@
 Starten:  train.bat   (oder: python -m server.trainer --episoden 3000)
 
 Curriculum ("Lehrplan") – erst leichte, dann schwere Gegner:
-    1. zufall     – der Zufalls-Bot      (10 % der Kämpfe)
-    2. aggressiv  – der Angriffs-Bot     (25 %)
-    3. defensiv   – der Konter-Bot       (25 %)
-    4. selbst     – frühere Versionen der KI selbst, gemischt mit den Bots (40 %)
+    1. zufall      – der Zufalls-Bot                                (8 % der Kämpfe)
+    2. aggressiv   – geht nach vorne und schlägt viel               (12 %)
+    3. defensiv    – blockt, duckt und kontert                      (12 %)
+    4. dauerfeuer  – schlägt fast immer denselben Schlag            (15 %)
+    5. reaktiv     – weicht aus und kontert wie ein geübter Mensch  (13 %)
+    6. selbst      – frühere Versionen der KI, gemischt mit allen Bots (40 %)
 
 Unterwegs werden automatisch die Schwierigkeitsstufen gespeichert:
     anfaenger.json – nach Phase 1 (wenig trainiert)
-    profi.json     – nach Phase 2 (mittel trainiert)
+    profi.json     – nach Phase 4 (mittel trainiert)
     champion.json  – am Ende (lange trainiert)
 
 Außerdem: jede Episode eine Zeile in server/logs/training.csv, am Ende die
@@ -39,8 +41,9 @@ from ai.training import evaluate, play_match
 from shared import config
 from shared.statistics import rolling_mean
 
-CURRICULUM = (("zufall", 0.10), ("aggressiv", 0.25), ("defensiv", 0.25), ("selbst", 0.40))
-SNAPSHOT_AFTER_PHASE = {"zufall": "anfaenger", "aggressiv": "profi"}
+CURRICULUM = (("zufall", 0.08), ("aggressiv", 0.12), ("defensiv", 0.12), ("dauerfeuer", 0.15),
+              ("reaktiv", 0.13), ("selbst", 0.40))
+SNAPSHOT_AFTER_PHASE = {"zufall": "anfaenger", "dauerfeuer": "profi"}
 EPSILON_START, EPSILON_END = 0.30, 0.05     # erst viel ausprobieren, später mehr ausnutzen
 EPSILON_START_CONTINUE = 0.15                # beim Weitertrainieren weniger Zufall
 CHECKPOINT_EVERY = 250                       # so oft wird eine Version für Self-Play eingefroren
@@ -262,7 +265,7 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Training der Boxer-KI ohne Grafik")
-    parser.add_argument("--episoden", type=int, default=3000, help="Anzahl Trainingskämpfe")
+    parser.add_argument("--episoden", type=int, default=4000, help="Anzahl Trainingskämpfe")
     parser.add_argument("--weiter", action="store_true",
                         help="Champion weitertrainieren statt alle Stufen neu zu trainieren")
     parser.add_argument("--seed", type=int, default=0)

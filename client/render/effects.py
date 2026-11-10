@@ -63,6 +63,7 @@ class Effects:
                 EventKind.BLOCK: self._on_block,
                 EventKind.DODGE: self._on_dodge,
                 EventKind.KO: self._on_ko,
+                EventKind.GUARD_BREAK: self._on_guard_break,
             }.get(event.kind)
             if handler:
                 handler(event, engine)
@@ -92,6 +93,10 @@ class Effects:
     def _on_dodge(self, event: GameEvent, engine: Engine) -> None:
         x, _ = self._impact_point(event, engine)
         self.texts.append(FloatingText("AUSGEWICHEN!", x, FLOOR_Y - 62, pal.GREEN, life=30))
+
+    def _on_guard_break(self, event: GameEvent, engine: Engine) -> None:
+        x, y = self._impact_point(event, engine)
+        self.texts.append(FloatingText("DECKUNG WEG!", x, y - 18, pal.RED, life=45))
 
     def _on_ko(self, event: GameEvent, engine: Engine) -> None:
         self._shake(config.SHAKE_TICKS["KO"], 3)

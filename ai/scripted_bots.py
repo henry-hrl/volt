@@ -1,8 +1,7 @@
 """Einfache, fest programmierte Gegner ("Scripted Bots").
 
-Sie lernen nichts. Sie dienen als
-  * Gegner in Meilenstein 1, solange es noch keine lernende KI gibt,
-  * Trainingspartner für das Self-Play-Training (Curriculum: zufällig -> aggressiv -> defensiv).
+Sie lernen nichts. Sie dienen als Trainingspartner für das Self-Play-Training
+(Curriculum: zufall -> aggressiv -> defensiv -> dauerfeuer -> reaktiv -> Self-Play).
 
 Jeder Bot entscheidet nur alle paar Ticks neu (config.BOT_DECISION_TICKS) und hält
 seine Entscheidung dazwischen fest. So "zappelt" er nicht jeden Tick herum.
@@ -13,6 +12,7 @@ und Trainingsläufe reproduzierbar sind.
 from __future__ import annotations
 
 import random
+from collections import deque
 
 from shared import config
 from shared.actions import Action, attack_spec
@@ -29,10 +29,14 @@ class ScriptedBot:
         self.rng = random.Random(seed)
         self.current_action = Action.NONE
         self.ticks_until_decision = 0
+        # Was der Bot vom Gegner sieht – mit menschlicher Reaktionszeit (siehe seen_opponent)
+        self._seen: deque = deque(maxlen=config.BOT_REACTION_TICKS + 1)
 
     def choose_action(self, engine: Engine, my_index: int) -> Action:
         """Wird jeden Tick aufgerufen und liefert die Eingabe für den eigenen Kämpfer."""
         me = engine.fighters[my_index]
+        opponent = engine.opponent(my_index)
+        self._seen.append((opponent.phase, opponent.current_attack))
         self.ticks_until_decision -= 1
         if self.ticks_until_decision <= 0 and me.can_act:
             self.current_action = self.decide(engine, my_index)
@@ -53,7 +57,13 @@ class ScriptedBot:
     def end_match(self, engine: Engine) -> None:
         pass
 
-    # Hilfsfunktion für alle Bots
+    # Hilfsfunktionen für alle Bots
+    def seen_opponent(self) -> tuple:
+        """(Phase, Schlag) des Gegners, so wie der Bot sie mit Reaktionszeit wahrnimmt.
+        Ohne Verzögerung wären reagierende Bots übermenschlich schnell – und die KI würde
+        im Training gegen sie nur lernen, dass Angreifen sinnlos ist."""
+        return self._seen[0] if self._seen else (Phase.IDLE, None)
+
     @staticmethod
     def in_reach(engine: Engine, attack: Action) -> bool:
         return engine.distance <= attack_spec(attack).reach
@@ -93,13 +103,13 @@ class DefensiveBot(ScriptedBot):
     name = "Defensiv"
 
     def decide(self, engine: Engine, my_index: int) -> Action:
-        opponent = engine.opponent(my_index)
+        phase, attack = self.seen_opponent()
         # Gegner in der Recovery-Phase = Lücke -> kontern!
-        if opponent.phase is Phase.RECOVERY and self.in_reach(engine, Action.HOOK):
+        if phase is Phase.RECOVERY and self.in_reach(engine, Action.HOOK):
             return Action.HOOK
         # Gegner holt aus -> abwehren (gegen Uppercut hilft nur Block, nicht Ducken)
-        if opponent.phase in (Phase.STARTUP, Phase.ACTIVE):
-            if opponent.current_attack is Action.UPPERCUT:
+        if phase in (Phase.STARTUP, Phase.ACTIVE):
+            if attack is Action.UPPERCUT:
                 return Action.BLOCK
             return self.rng.choice([Action.BLOCK, Action.DUCK])
         if engine.distance < 36:
@@ -109,8 +119,45 @@ class DefensiveBot(ScriptedBot):
         return self.rng.choice([Action.NONE, Action.BLOCK, Action.STEP_FORWARD])
 
 
+class SpamBot(ScriptedBot):
+    """"Dauerfeuer": sucht sich pro Kampf EINEN Lieblingsschlag aus und schlägt fast nur den.
+    So spielen Anfänger oft – die KI muss lernen, das zu bestrafen (ausweichen, kontern)."""
+
+    name = "Dauerfeuer"
+
+    def __init__(self, seed: int | None = None):
+        super().__init__(seed)
+        self.favourite = self.rng.choice([Action.JAB, Action.HOOK, Action.UPPERCUT])
+
+    def decide(self, engine: Engine, my_index: int) -> Action:
+        if not self.in_reach(engine, self.favourite):
+            return Action.STEP_FORWARD
+        if self.rng.random() < 0.1:
+            return Action.JAB
+        return self.favourite
+
+
+class ReactiveBot(ScriptedBot):
+    """"Reaktiv": spielt wie ein geübter Mensch – weicht dem Ausholen des Gegners aus
+    und kontert sofort, wenn der Gegner nach einem Schlag offen ist."""
+
+    name = "Reaktiv"
+
+    def decide(self, engine: Engine, my_index: int) -> Action:
+        phase, attack = self.seen_opponent()
+        if phase is Phase.RECOVERY and self.in_reach(engine, Action.JAB):
+            return Action.JAB  # schnellster Schlag, damit der Konter noch rechtzeitig kommt
+        if phase is Phase.STARTUP:
+            return Action.BLOCK if attack is Action.UPPERCUT else Action.DUCK
+        if not self.in_reach(engine, Action.JAB):
+            return Action.STEP_FORWARD
+        return self.rng.choice([Action.JAB, Action.JAB, Action.NONE])
+
+
 BOT_TYPES = {
     "zufall": RandomBot,
     "aggressiv": AggressiveBot,
     "defensiv": DefensiveBot,
+    "dauerfeuer": SpamBot,
+    "reaktiv": ReactiveBot,
 }

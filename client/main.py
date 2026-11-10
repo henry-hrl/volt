@@ -20,6 +20,7 @@ import time
 
 import pygame
 
+from client import audio
 from client.app import App
 from client.render import palette as pal
 from shared import config
@@ -90,9 +91,11 @@ def run(argv: list[str] | None = None) -> int:
     ui = pygame.Surface((config.INTERNAL_WIDTH * config.UI_SCALE,
                          config.INTERNAL_HEIGHT * config.UI_SCALE), pygame.SRCALPHA)
     app = App(smoke=args.smoke)
+    app.audio = audio.init()
     app.difficulty = args.difficulty
     app.use_server = not args.offline and (args.server or not args.smoke)
     scene = first_scene(app, args)
+    app.audio.set_music(scene.music)
 
     clock = pygame.time.Clock()
     tick_seconds = 1.0 / config.TICKS_PER_SECOND
@@ -107,6 +110,8 @@ def run(argv: list[str] | None = None) -> int:
                 running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
+            elif event.type == pygame.KEYDOWN and event.key == pygame.key.key_code(config.CONTROLS["MUTE"]):
+                app.audio.toggle_mute()
             else:
                 scene.handle_event(event)
 
@@ -121,6 +126,7 @@ def run(argv: list[str] | None = None) -> int:
             scene.update()
             if scene.next_scene is not None:
                 scene = scene.next_scene
+                app.audio.set_music(scene.music)
         if scene.quit_requested:
             running = False
 
@@ -133,6 +139,7 @@ def run(argv: list[str] | None = None) -> int:
 
         if scene.next_scene is not None:   # Szenenwechsel durch Tastendruck
             scene = scene.next_scene
+            app.audio.set_music(scene.music)
         if args.smoke and time.perf_counter() - started >= args.seconds:
             running = False
 

@@ -4,11 +4,11 @@ Informatik-Projekt zum Thema **Künstliche Intelligenz und Automaten** (Abgabe 1
 Du boxt in einer 2D-Seitenansicht gegen einen KI-Boxer. Die KI ist als endlicher Zustandsautomat
 aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
-> **Stand: Meilenstein 5 – Automaten-Ansicht & Statistik.** Der KI-Boxer „Volt“ entscheidet mit
+> **Stand: Meilenstein 6 – Sound & Feinschliff.** Der KI-Boxer „Volt“ entscheidet mit
 > einem taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
 > KI-Server und lernt dort live weiter; ohne Server spielt er offline im Spiel. Mit **F1** sieht man
 > live, was im Automaten passiert; der Menüpunkt **KI-Statistik** zeigt die Lernkurve.
-> Es folgen Sound und Feinschliff.
+> Chiptune-Sound und Menü-Melodie werden per Code erzeugt. Es folgt die Präsentations-Doku.
 
 ## Installation (einmalig)
 
@@ -62,6 +62,7 @@ Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 
 | F1 | Automaten-Ansicht ein/aus (siehe unten) |
 | F11 | Vollbild |
 | Esc | Pause-Menü (Weiter / Aufgeben / Beenden) |
+| M | Ton an/aus |
 | W/S + Enter | In Menüs auswählen und bestätigen |
 
 Die Tasten stehen zentral in `shared/config.py` (`CONTROLS`).
@@ -74,6 +75,8 @@ Die Tasten stehen zentral in `shared/config.py` (`CONTROLS`).
 - Getroffene Kämpfer sind kurz im **Hitstun** und können nichts tun.
 - **Ausdauer** sinkt bei Schlägen und geblockten Treffern und erholt sich am schnellsten beim Stillstehen.
   Ohne genug Ausdauer sind Schläge halb so stark und langsamer.
+- **Blocken** kostet halb so viel Ausdauer wie der Schlag des Gegners. Reicht die Ausdauer nicht mehr,
+  bricht die Deckung („DECKUNG WEG!“) und der Schlag trifft voll.
 - **3 Runden à 60 Sekunden.** K.O. beendet den Kampf sofort, sonst gewinnt, wer mehr Schaden verursacht hat.
 
 Alle Zahlen (Schaden, Phasenlängen, Reichweiten, Ausdauer, Rundenlänge) stehen in `shared/config.py`.
@@ -120,15 +123,24 @@ docs/     Erklär-Doku für die Präsentation (Meilenstein 7)
 
 ## Die KI in Kürze
 
-Volt entscheidet etwa alle 0,1 Sekunden neu, wenn sein Boxer handlungsfähig ist. Er sieht den
-Kampf mit einer **Reaktionszeit** (8–18 Ticks, je nach Stufe), damit er fair bleibt.
+Volt entscheidet alle 4 Ticks neu, wenn sein Boxer handlungsfähig ist, und zusätzlich sofort
+(„Reflex“), sobald er sieht, dass du die Phase wechselst – zum Beispiel ausholst. Er sieht den Kampf
+aber mit einer **Reaktionszeit** (10–18 Ticks, je nach Stufe), damit er fair bleibt: Auf einen
+schnellen Jab kann er nicht rechtzeitig reagieren, er muss ihn vorhersagen.
 
 1. **Taktischer Automat** (`ai/tactical_fsm.py`): Aus der Situation werden Signale berechnet
    (z. B. `AUSDAUER_NIEDRIG`, `LUECKE`, `RUECKSTAND`). Eine Übergangstabelle bestimmt daraus die Taktik:
-   AGGRESSIV, DEFENSIV, KONTER oder ERHOLEN. Jede Taktik erlaubt nur bestimmte Aktionen.
+   AGGRESSIV, DEFENSIV, KONTER oder ERHOLEN. Jede Taktik erlaubt nur bestimmte Aktionen, und ein
+   **Reichweiten-Filter** streicht Schläge, die dich gar nicht erreichen können. Stehst du weit weg,
+   bleibt einem aggressiven Volt nur „Vor“: Er kommt zu dir.
 2. **Vorhersage** (`ai/predictor.py`): Volt zählt, welche Aktion du nach deinen letzten 1–2 Aktionen
    machst (Markov-Kette), und schätzt so deine nächste Aktion.
-3. **Q-Learning** (`ai/q_agent.py`): Unter den erlaubten Aktionen wählt Volt die mit dem höchsten
+3. **Beobachtung** (`shared/observation.py`): Der Zustand für die Q-Tabelle besteht aus Abstand,
+   eigener Ausdauer, deiner Phase (beim Ausholen mit Schlagart – gegen den Haken hilft Ducken, gegen
+   den Uppercut ist Ducken falsch), der Vorhersage und der Taktik. Die HP stehen bewusst nicht darin:
+   Den HP-Unterschied kennt schon der taktische Automat. So hat die Tabelle nur 2376 mögliche
+   Zustände und Volt lernt schnell.
+4. **Q-Learning** (`ai/q_agent.py`): Unter den erlaubten Aktionen wählt Volt die mit dem höchsten
    Q-Wert. Nach jeder Entscheidung wird der Wert mit der Belohnung verbessert:
    `Q(s,a) ← Q(s,a) + α·(r + γ·max Q(s',a') − Q(s,a))`.
 
@@ -136,7 +148,7 @@ Kampf mit einer **Reaktionszeit** (8–18 Ticks, je nach Stufe), damit er fair b
 |---|---|---|---|
 | Anfänger | 30 % | 18 Ticks (0,30 s) | nein |
 | Profi | 10 % | 12 Ticks (0,20 s) | nein |
-| Champion | 3 % | 8 Ticks (0,13 s) | ja, speichert nach jedem Kampf |
+| Champion | 3 % | 10 Ticks (0,17 s) | ja, speichert nach jedem Kampf |
 
 Die Vorhersage (was du als Nächstes machst) lernt bei **allen** Stufen mit und wird pro
 Spielerprofil gespeichert.
@@ -170,10 +182,12 @@ gegen die Bots, Kämpfe gegen Menschen und deine Lieblingsaktion laut Vorhersage
 Das Training läuft ohne Fenster und so schnell der PC kann (ein Kampf dauert etwa 0,1–0,2 s).
 `train.bat` fragt, was trainiert werden soll:
 
-1. **Alle Stufen neu** (3000 Kämpfe, einige Minuten) – Curriculum:
-   Zufalls-Bot (10 %) → Aggressiv-Bot (25 %) → Defensiv-Bot (25 %) → **Self-Play** gegen frühere
-   Versionen von Volt, gemischt mit den Bots (40 %). Unterwegs werden die Stufen gespeichert:
-   **Anfänger** nach Phase 1, **Profi** nach Phase 2, **Champion** am Ende.
+1. **Alle Stufen neu** (4000 Kämpfe, ca. 20 Minuten) – Curriculum ("Lehrplan"):
+   Zufall (8 %) → Aggressiv (12 %) → Defensiv (12 %) → **Dauerfeuer** (15 %, schlägt fast immer
+   denselben Schlag) → **Reaktiv** (13 %, weicht aus und kontert wie ein geübter Mensch) →
+   **Self-Play** gegen frühere Versionen von Volt, gemischt mit allen Bots (40 %).
+   Unterwegs werden die Stufen gespeichert: **Anfänger** nach Phase 1, **Profi** nach Phase 4,
+   **Champion** am Ende.
 2. **Champion weiter** (1000 Kämpfe) – baut auf dem aktuellen Champion auf, auch auf dem, was er
    live gegen dich gelernt hat.
 
@@ -182,6 +196,14 @@ Danach liegen in `server/logs/`: `training.csv` (eine Zeile pro Kampf), `lernkur
 (Siegquote und Belohnung über die Zeit) und `training_summary.json` (Siegquoten der fertigen KI).
 
 Eigene Länge: `train.bat --episoden 5000` oder `train.bat --weiter --episoden 2000`.
+
+## Sound
+
+Alle Klänge entstehen beim Start per numpy aus Rechteck-, Dreieck- und Rauschwellen
+(`client/audio.py`), es gibt keine Audiodateien: Treffer (leicht/schwer/Konter), Block, Ausweichen,
+Schlag-Wusch, Ringglocke, K.O. mit jubelndem Publikum, Menü-Piepser und eine eigene kleine
+Menü-Melodie in a-Moll. Lautstärken: `SOUND_VOLUME` und `MUSIC_VOLUME` in `shared/config.py`.
+Ohne Soundkarte läuft das Spiel einfach stumm.
 
 ## Grafik
 

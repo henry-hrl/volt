@@ -24,7 +24,7 @@ from tests.conftest import make_engine, press, run
 
 # ---------------------------------------------------------------- Protokoll
 def sample_tick(fighting=True) -> TickInput:
-    situation = Situation(41.5, 80.0, 55.0, 64.0, 30.0, Phase.RECOVERY) if fighting else None
+    situation = Situation(41.5, 80.0, 55.0, 64.0, 30.0, Phase.ACTIVE, Action.HOOK) if fighting else None
     return TickInput(fighting, True, situation, (12.0, 20.0, 3.0, 1.0, 2.0), (Action.JAB,))
 
 
@@ -151,7 +151,8 @@ def test_switches_offline_when_server_stops_answering(running_server, monkeypatc
 # ------------------------------------------------------------------- Trainer
 def test_curriculum_phases_add_up():
     phases = trainer.build_phases(1000, continue_training=False)
-    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "selbst"]
+    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "dauerfeuer", "reaktiv",
+                                        "selbst"]
     assert sum(p.episodes for p in phases) == 1000
     assert [p.name for p in trainer.build_phases(50, True)] == ["selbst"]
 

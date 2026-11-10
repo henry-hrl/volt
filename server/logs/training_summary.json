@@ -1,18 +1,40 @@
 {
-  "datum": "2026-11-09T10:17:10",
-  "trainingskaempfe": 6000,
-  "neu_in_diesem_lauf": 1000,
-  "dauer_sekunden": 374,
-  "zustaende": 5781,
+  "datum": "2026-11-10T09:16:04",
+  "trainingskaempfe": 4000,
+  "neu_in_diesem_lauf": 4000,
+  "dauer_sekunden": 209,
+  "zustaende": 1193,
   "siegquote_gegen_bots": {
     "zufall": 1.0,
-    "aggressiv": 0.86,
-    "defensiv": 0.2
+    "aggressiv": 1.0,
+    "defensiv": 1.0,
+    "dauerfeuer": 0.94,
+    "reaktiv": 1.0
   },
   "phasen": [
     {
+      "name": "zufall",
+      "kaempfe": 320
+    },
+    {
+      "name": "aggressiv",
+      "kaempfe": 480
+    },
+    {
+      "name": "defensiv",
+      "kaempfe": 480
+    },
+    {
+      "name": "dauerfeuer",
+      "kaempfe": 600
+    },
+    {
+      "name": "reaktiv",
+      "kaempfe": 520
+    },
+    {
       "name": "selbst",
-      "kaempfe": 1000
+      "kaempfe": 1600
     }
   ]
 }

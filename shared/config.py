@@ -37,7 +37,8 @@ STAMINA_REGEN_MOVING = 0.15  # Laufen erholt etwas
 STAMINA_REGEN_GUARD = 0.05   # Blocken/Ducken erholt kaum
 # Während Schlägen und Hitstun gibt es keine Regeneration.
 
-STAMINA_BLOCK_COST = 6.0     # Kosten für jeden geblockten Treffer
+BLOCK_STAMINA_SHARE = 0.5    # Blocken kostet halb so viel Ausdauer wie der Schlag des Gegners.
+# Reicht die Ausdauer dafür nicht mehr, bricht die Deckung: Der Schlag trifft voll ("Deckungsbruch").
 
 # Erschöpfung: Reicht die Ausdauer nicht für einen Schlag, wird er schwächer und langsamer.
 EXHAUSTED_DAMAGE_FACTOR = 0.5
@@ -56,11 +57,11 @@ DUCK_UPPERCUT_FACTOR = 2.0   # Uppercut gegen geduckten Gegner: doppelter Schade
 # block_factor = Anteil des Schadens, der trotz Block durchkommt
 # hitstun  = so lange ist der Getroffene handlungsunfähig
 ATTACKS = {
-    "JAB": dict(startup=5, active=3, recovery=8, damage=4.0, reach=46,
+    "JAB": dict(startup=5, active=3, recovery=10, damage=4.0, reach=46,
                 stamina_cost=5.0, block_factor=0.10, hitstun=12),
-    "HOOK": dict(startup=10, active=4, recovery=14, damage=9.0, reach=40,
+    "HOOK": dict(startup=10, active=4, recovery=18, damage=9.0, reach=40,
                  stamina_cost=10.0, block_factor=0.25, hitstun=18),
-    "UPPERCUT": dict(startup=16, active=4, recovery=24, damage=15.0, reach=34,
+    "UPPERCUT": dict(startup=16, active=4, recovery=28, damage=15.0, reach=34,
                      stamina_cost=18.0, block_factor=0.35, hitstun=26),
 }
 
@@ -78,6 +79,7 @@ BREAK_STAMINA_RECOVERY = 0.60  # Anteil der FEHLENDEN Ausdauer, der zurückkommt
 # Scripted Bots (einfache Trainings-/Testgegner)
 # ---------------------------------------------------------------------------
 BOT_DECISION_TICKS = 10    # Ein Bot entscheidet nur alle paar Ticks neu (wirkt menschlicher)
+BOT_REACTION_TICKS = 12    # Reagierende Bots sehen den Gegner 0,2 s verspätet (wie ein Mensch)
 
 # ---------------------------------------------------------------------------
 # Client / Fenster
@@ -103,7 +105,7 @@ DIFFICULTIES = {
                   "description": "Wenig trainiert, macht viele Fehler."},
     "profi": {"label": "Profi", "epsilon": 0.10, "reaction_ticks": 12, "learn_live": False,
               "description": "Mittel trainiert, reagiert schneller."},
-    "champion": {"label": "Champion", "epsilon": 0.03, "reaction_ticks": 8, "learn_live": True,
+    "champion": {"label": "Champion", "epsilon": 0.03, "reaction_ticks": 10, "learn_live": True,
                  "description": "Lange trainiert, lernt während des Kampfes weiter."},
 }
 
@@ -126,7 +128,12 @@ CONTROLS = {
     "BLOCK": "space",
     "FSM_VIEW": "f1",
     "PAUSE": "escape",
+    "MUTE": "m",
 }
+
+# Ton (0.0 = still, 1.0 = volle Lautstärke)
+SOUND_VOLUME = 0.6
+MUSIC_VOLUME = 0.35
 
 # ---------------------------------------------------------------------------
 # Netzwerk: Spiel <-> KI-Server (WebSocket auf diesem PC)
@@ -153,7 +160,11 @@ DISTANCE_MID = 48          # bis hier: "mittel" (nur der Jab trifft), darüber "
 LEVEL_HIGH = 0.66          # Anteil von HP/Ausdauer: darüber "hoch"
 LEVEL_LOW = 0.33           # darunter "niedrig", dazwischen "mittel"
 
-AI_DECISION_TICKS = 6      # Die KI entscheidet höchstens alle 6 Ticks neu (0,1 Sekunden)
+AI_DECISION_TICKS = 4      # Die KI entscheidet regelmäßig alle 4 Ticks neu ...
+# ... und zusätzlich sofort ("Reflex"), sobald sie sieht, dass der Gegner die Phase wechselt
+# (z. B. ausholt). Wegen der Reaktionszeit sieht sie das aber erst verspätet.
+
+AI_REACH_TOLERANCE = 0.0   # Reichweiten-Filter: Schlag erlaubt bis zur Reichweite + Toleranz
 
 # Q-Learning
 Q_ALPHA = 0.10             # Lernrate: wie stark ein neues Erlebnis den alten Wert verändert
@@ -175,7 +186,7 @@ REWARD = {
     "damage_taken": -1.0,   # pro erlittenem Schadenspunkt
     "block": 1.0,           # pro geblocktem Schlag
     "dodge": 2.0,           # pro ausgewichenem Schlag
-    "whiff": -0.5,          # pro Schlag ins Leere (verschwendete Ausdauer)
+    "whiff": -1.5,          # pro Schlag ins Leere (verschwendete Ausdauer)
     "win_ko": 30.0,
     "lose_ko": -30.0,
     "win_points": 10.0,

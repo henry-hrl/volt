@@ -19,6 +19,8 @@ MENU_BACK = (pygame.K_ESCAPE, pygame.K_BACKSPACE)
 
 
 class Scene:
+    music: str | None = None   # "menu" = Menü-Melodie, None = keine Musik
+
     def __init__(self, app):
         self.app = app
         self.next_scene: Scene | None = None  # Gesetzt -> Hauptschleife wechselt die Szene
@@ -56,11 +58,15 @@ class Menu:
 
     def handle_key(self, key: int) -> str | None:
         """Gibt den Schlüssel des gewählten Eintrags zurück, sobald bestätigt wird."""
+        from client import audio
         if key in MENU_UP:
             self.selected = (self.selected - 1) % len(self.items)
+            audio.play("menu_move")
         elif key in MENU_DOWN:
             self.selected = (self.selected + 1) % len(self.items)
+            audio.play("menu_move")
         elif key in MENU_CONFIRM:
+            audio.play("menu_select")
             return self.selected_key
         return None
 

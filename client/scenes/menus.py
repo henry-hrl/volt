@@ -29,6 +29,7 @@ def draw_arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None
 
 # ---------------------------------------------------------------------------
 class TitleScene(Scene):
+    music = "menu"
     def __init__(self, app):
         super().__init__(app)
         self.menu = Menu([("KAMPF STARTEN", "fight"), ("KI-STATISTIK", "stats"),
@@ -79,6 +80,7 @@ def trained_matches(difficulty: str) -> int:
 
 
 class DifficultyScene(Scene):
+    music = "menu"
     def __init__(self, app):
         super().__init__(app)
         items = [(d["label"].upper(), key) for key, d in config.DIFFICULTIES.items()]
@@ -128,11 +130,13 @@ CONTROL_LABELS = {
     "BLOCK": "BLOCKEN (HALTEN)",
     "FSM_VIEW": "KI-AUTOMAT EIN/AUS",
     "PAUSE": "PAUSE",
+    "MUTE": "TON AN/AUS",
 }
 KEY_LABELS = {"space": "LEERTASTE", "escape": "ESC"}
 
 
 class _InfoScene(Scene):
+    music = "menu"
     """Bildschirm mit Text, den man mit Enter oder Esc verlässt."""
 
     title = ""
@@ -161,10 +165,10 @@ class ControlsScene(_InfoScene):
 
     def draw_content(self, ui: pygame.Surface) -> None:
         font = self.app.font
-        y = 80
+        y = 76
         for control, key_name in config.CONTROLS.items():
             key_text = KEY_LABELS.get(key_name, key_name.upper())
             font.draw(ui, key_text, (210, y), pal.YELLOW, scale=2, align="right")
             font.draw(ui, CONTROL_LABELS.get(control, control), (230, y + 4), pal.WHITE)
-            y += 22
-        font.draw(ui, "F11: VOLLBILD", (UI_WIDTH // 2, y + 8), pal.GREY, align="center")
+            y += 20
+        font.draw(ui, "F11: VOLLBILD", (UI_WIDTH // 2, y + 4), pal.GREY, align="center")

@@ -154,8 +154,15 @@ def test_discretization():
 
 def test_observation_key_is_readable():
     key = observation_key(situation(opp_phase=Phase.RECOVERY), Action.HOOK, "KONTER")
-    assert key == ("mittel|hp:hoch|ausdauer:hoch|gegner_hp:hoch|gegner:recovery|"
-                   "vorhersage:schwer|KONTER")
+    assert key == "mittel|ausdauer:hoch|gegner:recovery|vorhersage:haken|KONTER"
+
+
+def test_observation_tells_hook_and_uppercut_apart():
+    hook = observation_key(situation(opp_phase=Phase.STARTUP, opp_attack=Action.HOOK), None, "DEFENSIV")
+    upper = observation_key(situation(opp_phase=Phase.STARTUP, opp_attack=Action.UPPERCUT),
+                            Action.UPPERCUT, "DEFENSIV")
+    assert "gegner:startup_haken" in hook and "gegner:startup_uppercut" in upper
+    assert "vorhersage:uppercut" in upper
 
 
 def test_engine_reports_new_actions_once():

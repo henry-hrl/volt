@@ -65,9 +65,9 @@ def test_used_transition_flashes_then_fades():
 
 
 def test_state_key_is_explained_in_words():
-    lines = _describe_state("nah|hp:hoch|ausdauer:mittel|gegner_hp:niedrig|gegner:recovery|"
-                            "vorhersage:jab|KONTER")
-    assert lines[0] == "ABSTAND: nah   GEGNER: recovery"
+    lines = _describe_state("nah|ausdauer:mittel|gegner:startup_haken|vorhersage:jab|KONTER")
+    assert lines == ["ABSTAND: nah   AUSDAUER: mittel", "GEGNER: startup_haken",
+                     "VORHERSAGE-GRUPPE: jab"]
     assert _describe_state("") == ["(NOCH KEINE ENTSCHEIDUNG)"]
 
 
@@ -75,8 +75,7 @@ def test_fsm_view_draws_with_and_without_data():
     view, engine = FsmView(PixelFont()), make_engine()
     view.draw(ui_surface(), DecisionInfo(), engine, ("DU", "VOLT"))
     info = DecisionInfo(tactic="KONTER", signal="LUECKE", last_transition="AGGRESSIV>KONTER",
-                        state_key="nah|hp:hoch|ausdauer:hoch|gegner_hp:hoch|gegner:recovery|"
-                                  "vorhersage:jab|KONTER",
+                        state_key="nah|ausdauer:hoch|gegner:recovery|vorhersage:jab|KONTER",
                         q_values={Action.JAB: 2.0, Action.HOOK: -1.0}, chosen=Action.JAB,
                         predicted=Action.DUCK, predicted_probability=0.6,
                         prediction_probs={Action.DUCK: 0.6, Action.JAB: 0.4},

@@ -68,6 +68,8 @@ class DecisionInfo:
     prediction_source: str = ""
     last_reward: float = 0.0
     transitions: dict = field(default_factory=dict)  # "AGGRESSIV>KONTER" -> Anzahl
+    last_transition: str = ""                        # z. B. "AGGRESSIV>KONTER"
+    prediction_probs: dict = field(default_factory=dict)  # Action -> Wahrscheinlichkeit
 
     def to_dict(self) -> dict:
         """Als JSON-taugliches Dictionary (für den Versand vom Server zum Client)."""
@@ -79,6 +81,8 @@ class DecisionInfo:
             "predicted_probability": round(self.predicted_probability, 3),
             "prediction_source": self.prediction_source,
             "last_reward": round(self.last_reward, 3), "transitions": self.transitions,
+            "last_transition": self.last_transition,
+            "prediction_probs": {a.value: round(p, 3) for a, p in self.prediction_probs.items()},
         }
 
     @staticmethod
@@ -91,7 +95,9 @@ class DecisionInfo:
             predicted=Action(data["predicted"]) if data.get("predicted") else None,
             predicted_probability=data.get("predicted_probability", 0.0),
             prediction_source=data.get("prediction_source", ""),
-            last_reward=data.get("last_reward", 0.0), transitions=data.get("transitions", {}))
+            last_reward=data.get("last_reward", 0.0), transitions=data.get("transitions", {}),
+            last_transition=data.get("last_transition", ""),
+            prediction_probs={Action(a): p for a, p in data.get("prediction_probs", {}).items()})
 
 
 class Brain:
@@ -192,7 +198,10 @@ class Brain:
             explored=explored, predicted=predicted, predicted_probability=probability,
             prediction_source=self.predictor.source, last_reward=reward,
             transitions={f"{a.value}>{b.value}": n
-                         for (a, b), n in self.tactical.transition_counts.items()})
+                         for (a, b), n in self.tactical.transition_counts.items()},
+            last_transition=("{}>{}".format(*(t.value for t in self.tactical.last_transition))
+                             if self.tactical.last_transition else ""),
+            prediction_probs=self.predictor.probabilities() if predicted else {})
         self.prev_key, self.prev_action = key, action
         self.current_action = action
         self.ticks_until_decision = config.AI_DECISION_TICKS

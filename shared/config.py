@@ -88,6 +88,7 @@ WINDOW_SCALE = 4           # 320x180 * 4 = 1280x720
 UI_SCALE = 2               # Texte/HUD liegen auf einer 640x360-Ebene (doppelt so fein)
 GAME_TITLE = "KI im Ring"
 INPUT_BUFFER_TICKS = 8     # So lange "merkt" sich das Spiel einen zu früh gedrückten Schlag
+FSM_VIEW_AT_START = True   # Automaten-Ansicht (F1) zu Beginn jedes Kampfes eingeblendet?
 
 PLAYER_NAME = "Du"
 AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)

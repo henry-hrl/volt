@@ -8,7 +8,8 @@ import pytest
 from client.app import App
 from client.scenes.base import Menu
 from client.scenes.fight_scene import FightScene
-from client.scenes.menus import ControlsScene, DifficultyScene, StatsScene, TitleScene
+from client.scenes.menus import ControlsScene, DifficultyScene, TitleScene
+from client.scenes.stats_scene import StatsScene
 from client.scenes.result_scene import ResultScene
 from shared import config
 

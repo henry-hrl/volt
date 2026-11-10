@@ -12,7 +12,7 @@ from ai.scripted_bots import ScriptedBot
 from client.input_handler import PlayerInput
 from client.net import AIController
 from client.render import palette as pal
-from client.render.brain_panel import draw_brain_panel
+from client.fsm_view import FsmView
 from client.render.effects import Effects
 from client.render.hud import UI_WIDTH, Hud, dim, panel
 from client.render.ring import FLOOR_Y
@@ -37,7 +37,8 @@ class FightScene(Scene):
         super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
         self.key_map = build_key_map()
-        self.show_states = True           # F1: KI-Gehirn und Automaten-Zustände ein/aus
+        self.show_states = config.FSM_VIEW_AT_START  # F1: Automaten-Ansicht ein/aus
+        self.fsm_view = FsmView(app.font)
         self.paused = False
         self.pause_menu = Menu([("WEITER", "resume"), ("AUFGEBEN", "give_up"),
                                 ("SPIEL BEENDEN", "quit")])
@@ -96,6 +97,7 @@ class FightScene(Scene):
         if self.paused:
             return
         self.effects.update()
+        self.fsm_view.update(self.ai.info)
         self.hud.update(self.engine)
         self.fight_banner = max(0, self.fight_banner - 1)
         if self.engine.is_over:
@@ -157,8 +159,9 @@ class FightScene(Scene):
         font = self.app.font
         self.hud.draw(ui, self.engine, self.names, self.ai.mode, self.tick)
         if self.show_states:
-            self.hud.draw_states(ui, self.engine, self.names)
-            draw_brain_panel(ui, self.app.font, self.ai.info)
+            self.fsm_view.draw(ui, self.ai.info, self.engine, self.names)
+        else:
+            self.app.font.draw(ui, "F1: KI-AUTOMAT ZEIGEN", (8, ui.get_height() - 12), pal.GREY)
         self.effects.draw_ui(ui, font)
         self._draw_banner(ui)
         if self.paused:

@@ -86,16 +86,6 @@ class Hud:
         self.font.draw(ui, f"RUNDE {engine.round}/{config.ROUNDS}", (box.centerx, box.bottom + 4),
                        pal.GREY, align="center")
 
-    def draw_states(self, ui: pygame.Surface, engine: Engine, names: tuple[str, str]) -> None:
-        """Ebene-1-Automat: aktueller Zustand beider Kämpfer (F1 schaltet um)."""
-        for fighter, name in zip(engine.fighters, names):
-            timer = f" ({fighter.state_timer})" if fighter.state_timer else ""
-            text = f"{name}: {fighter.state.value}{timer}"
-            if fighter.index == 0:
-                self.font.draw(ui, text, (8, UI_HEIGHT - 24), pal.PLAYER_COLOR)
-            else:
-                self.font.draw(ui, text, (UI_WIDTH - 8, UI_HEIGHT - 24), pal.AI_COLOR, align="right")
-
     # ----------------------------------------------------------- Einblendungen
     def banner(self, ui: pygame.Surface, text: str, color=pal.WHITE, sub: str = "",
                scale: int = 6, y: int = 110) -> None:

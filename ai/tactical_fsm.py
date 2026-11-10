@@ -44,6 +44,16 @@ class Signal(Enum):
     AUFGEHOLT = "AUFGEHOLT"                 # HP wieder etwa gleich (oder mehr)
 
 
+# Erklärung der Signale in Worten (für die Automaten-Ansicht)
+SIGNAL_TEXT = {
+    Signal.AUSDAUER_NIEDRIG: "AUSDAUER FAST LEER",
+    Signal.AUSDAUER_OK: "AUSDAUER WIEDER AUFGEFÜLLT",
+    Signal.LUECKE: "GEGNER HAT EINE LÜCKE",
+    Signal.KEINE_LUECKE: "LÜCKE IST ZU",
+    Signal.RUECKSTAND: "DEUTLICH WENIGER HP",
+    Signal.AUFGEHOLT: "HP WIEDER AUFGEHOLT",
+}
+
 # Reihenfolge, in der die Signale geprüft werden: das erste passende gewinnt.
 SIGNAL_PRIORITY = (Signal.AUSDAUER_NIEDRIG, Signal.LUECKE, Signal.KEINE_LUECKE,
                    Signal.AUSDAUER_OK, Signal.RUECKSTAND, Signal.AUFGEHOLT)
@@ -95,6 +105,7 @@ class TacticalFSM:
         self.state = start
         self.transition_counts: dict[tuple[Tactic, Tactic], int] = {}
         self.last_signal: Signal | None = None
+        self.last_transition: tuple[Tactic, Tactic] | None = None
 
     def update(self, situation: Situation) -> Tactic:
         """Prüft die Signale der Reihe nach und führt den ersten passenden Übergang aus."""
@@ -105,6 +116,7 @@ class TacticalFSM:
                 key = (self.state, target)
                 self.transition_counts[key] = self.transition_counts.get(key, 0) + 1
                 self.last_signal = signal
+                self.last_transition = key
                 self.state = target
                 break
         return self.state

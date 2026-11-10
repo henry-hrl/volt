@@ -41,6 +41,7 @@ class TitleScene(Scene):
         if choice == "fight":
             self.next_scene = DifficultyScene(self.app)
         elif choice == "stats":
+            from client.scenes.stats_scene import StatsScene
             self.next_scene = StatsScene(self.app)
         elif choice == "controls":
             self.next_scene = ControlsScene(self.app)
@@ -167,23 +168,3 @@ class ControlsScene(_InfoScene):
             font.draw(ui, CONTROL_LABELS.get(control, control), (230, y + 4), pal.WHITE)
             y += 22
         font.draw(ui, "F11: VOLLBILD", (UI_WIDTH // 2, y + 8), pal.GREY, align="center")
-
-
-class StatsScene(_InfoScene):
-    title = "KI-STATISTIK"
-
-    def draw_content(self, ui: pygame.Surface) -> None:
-        font = self.app.font
-        lines = [
-            ("NOCH KEINE TRAININGSDATEN.", pal.WHITE),
-            ("", pal.WHITE),
-            ("HIER ERSCHEINEN SPÄTER:", pal.GREY),
-            ("- DIE LERNKURVE DER KI", pal.WHITE),
-            ("- ANZAHL DER TRAININGSKÄMPFE", pal.WHITE),
-            ("- SIEGQUOTE PRO SCHWIERIGKEITSSTUFE", pal.WHITE),
-            ("", pal.WHITE),
-            ("(KOMMT IN MEILENSTEIN 4 UND 5)", pal.SLATE),
-        ]
-        for i, (text, color) in enumerate(lines):
-            font.draw(ui, text, (UI_WIDTH // 2, 90 + i * 22), color, scale=1 if i else 2,
-                      align="center")

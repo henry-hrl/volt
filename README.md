@@ -4,11 +4,11 @@ Informatik-Projekt zum Thema **Künstliche Intelligenz und Automaten** (Abgabe 1
 Du boxt in einer 2D-Seitenansicht gegen einen KI-Boxer. Die KI ist als endlicher Zustandsautomat
 aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
-> **Stand: Meilenstein 4 – KI-Server & Training.** Der KI-Boxer „Volt“ entscheidet mit einem
-> taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
-> KI-Server und lernt dort live weiter; ohne Server spielt er offline im Spiel.
-> Trainiert wird ohne Grafik per Self-Play (`train.bat`). Es folgen Automaten-Grafik (F1),
-> Statistik-Bildschirm und Sound.
+> **Stand: Meilenstein 5 – Automaten-Ansicht & Statistik.** Der KI-Boxer „Volt“ entscheidet mit
+> einem taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
+> KI-Server und lernt dort live weiter; ohne Server spielt er offline im Spiel. Mit **F1** sieht man
+> live, was im Automaten passiert; der Menüpunkt **KI-Statistik** zeigt die Lernkurve.
+> Es folgen Sound und Feinschliff.
 
 ## Installation (einmalig)
 
@@ -59,7 +59,7 @@ Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 
 | L | Uppercut (langsam, viel Schaden, trifft geduckte Gegner doppelt) |
 | S (halten) | Ducken (weicht Jab und Haken aus) |
 | Leertaste (halten) | Blocken (wenig Schaden, kostet Ausdauer) |
-| F1 | KI-Gehirn (Taktik, Vorhersage, Q-Werte) und Automaten-Zustände ein/aus |
+| F1 | Automaten-Ansicht ein/aus (siehe unten) |
 | F11 | Vollbild |
 | Esc | Pause-Menü (Weiter / Aufgeben / Beenden) |
 | W/S + Enter | In Menüs auswählen und bestätigen |
@@ -101,9 +101,12 @@ client/   das Spiel mit Fenster (pygame-ce)
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
   input_handler.py Tasten -> Aktionen (mit Eingabe-Puffer)
   net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
-  scenes/          Bildschirme: Titel, Gegnerwahl, Steuerung, Statistik, Kampf, Ergebnis
+  fsm_view.py      Automaten-Ansicht (F1)
+  stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
+  scenes/          Bildschirme: Titel, Gegnerwahl, Steuerung, KI-Statistik, Kampf, Ergebnis
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
-                   ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken)
+                   ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
+                   charts.py (Diagramme im Pixel-Stil)
 server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
@@ -137,6 +140,30 @@ Kampf mit einer **Reaktionszeit** (8–18 Ticks, je nach Stufe), damit er fair b
 
 Die Vorhersage (was du als Nächstes machst) lernt bei **allen** Stufen mit und wird pro
 Spielerprofil gespeichert.
+
+## Automaten-Ansicht (F1)
+
+Während des Kampfes zeigt **F1** live, wie die KI arbeitet:
+
+- **Links – taktischer Automat (Ebene 2):** die vier Zustände AGGRESSIV, DEFENSIV, KONTER und ERHOLEN
+  als Graph. Der aktive Zustand leuchtet, jeder Pfeil ist ein Übergang aus der Übergangstabelle,
+  die Zahl daran sagt, wie oft er in diesem Kampf benutzt wurde. Ein gerade benutzter Pfeil blinkt
+  gelb. Darunter: der letzte Wechsel und das Signal, das ihn ausgelöst hat.
+- **Rechts – Gedanken der KI:** was Volt „sieht“ (Abstand, HP, Ausdauer, Phase des Gegners), die
+  Q-Werte der erlaubten Aktionen (die gewählte ist markiert, „zufällig ausprobiert“ = Erkunden),
+  die letzte Belohnung und die Vorhersage „Spieler macht vermutlich: …“ mit Wahrscheinlichkeiten.
+- **Unten – Kämpfer-Automat (Ebene 1) beider Boxer:** aktueller Zustand mit Timer und die aktive
+  Phase (Ruhe, Laufen, Start, Aktiv, Erholung, Block, Ducken, Stun, K.O.).
+
+Ob die Ansicht beim Kampfstart an ist, steht in `shared/config.py` (`FSM_VIEW_AT_START`).
+Code: `client/fsm_view.py`.
+
+## KI-Statistik (Menü)
+
+Der Menüpunkt **KI-STATISTIK** zeigt die Lernkurve aus `server/logs/training.csv` als zwei
+Diagramme (Siegquote und Belohnung, gleitender Durchschnitt über 100 Kämpfe, Trainingsphasen
+markiert) und daneben: Trainingskämpfe pro Stufe, Größe der Q-Tabelle, Siegquoten des Champions
+gegen die Bots, Kämpfe gegen Menschen und deine Lieblingsaktion laut Vorhersage.
 
 ## Training (`train.bat`)
 

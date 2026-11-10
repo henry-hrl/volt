@@ -37,6 +37,7 @@ from ai.reward import outcome_for
 from ai.scripted_bots import BOT_TYPES
 from ai.training import evaluate, play_match
 from shared import config
+from shared.statistics import rolling_mean
 
 CURRICULUM = (("zufall", 0.10), ("aggressiv", 0.25), ("defensiv", 0.25), ("selbst", 0.40))
 SNAPSHOT_AFTER_PHASE = {"zufall": "anfaenger", "aggressiv": "profi"}
@@ -198,19 +199,6 @@ def train(total: int, continue_training: bool = False, seed: int = 0, plot: bool
 # ---------------------------------------------------------------------------
 # Lernkurve
 # ---------------------------------------------------------------------------
-def rolling_mean(values, window: int):
-    import numpy as np
-    values = np.asarray(values, dtype=float)
-    if len(values) == 0:
-        return values
-    cumulative = np.cumsum(np.insert(values, 0, 0.0))
-    result = np.empty(len(values))
-    for i in range(len(values)):
-        start = max(0, i + 1 - window)
-        result[i] = (cumulative[i + 1] - cumulative[start]) / (i + 1 - start)
-    return result
-
-
 def read_log() -> list[dict]:
     with csv_path().open(encoding="utf-8") as file:
         return list(csv.DictReader(file))
@@ -245,7 +233,7 @@ def plot_learning_curve(window: int = 100) -> None:
         for side in ("left", "bottom"):
             ax.spines[side].set_color(color(pal.SLATE))
 
-    ax_win.plot(episodes, rolling_mean(wins, window) * 100, color=color(pal.YELLOW), linewidth=2)
+    ax_win.plot(episodes, [w * 100 for w in rolling_mean(wins, window)], color=color(pal.YELLOW), linewidth=2)
     ax_win.set_ylim(0, 114)          # oben Platz für die Phasen-Namen
     ax_win.set_yticks([0, 20, 40, 60, 80, 100])
     ax_win.set_title(f"Siegquote in % (Durchschnitt der letzten {window} Kämpfe)", color=ink,

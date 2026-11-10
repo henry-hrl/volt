@@ -66,7 +66,8 @@ def create_window() -> pygame.Surface:
 
 def first_scene(app: App, args: argparse.Namespace):
     from client.scenes.fight_scene import FightScene, make_smoke_scene
-    from client.scenes.menus import ControlsScene, StatsScene, TitleScene
+    from client.scenes.menus import ControlsScene, TitleScene
+    from client.scenes.stats_scene import StatsScene
     if args.smoke:
         return make_smoke_scene(app)
     return {"title": TitleScene, "fight": FightScene, "controls": ControlsScene,

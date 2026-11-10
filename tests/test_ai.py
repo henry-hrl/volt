@@ -185,7 +185,8 @@ def test_decision_info_survives_json():
     from ai.brain import DecisionInfo
     info = DecisionInfo(tactic="KONTER", q_values={Action.JAB: 1.25, Action.HOOK: -2.0},
                         chosen=Action.JAB, predicted=Action.DUCK, predicted_probability=0.62,
-                        transitions={"AGGRESSIV>KONTER": 3})
+                        transitions={"AGGRESSIV>KONTER": 3}, last_transition="AGGRESSIV>KONTER",
+                        prediction_probs={Action.DUCK: 0.62, Action.JAB: 0.38})
     again = DecisionInfo.from_dict(json.loads(json.dumps(info.to_dict())))
     assert again == info
 

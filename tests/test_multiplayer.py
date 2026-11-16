@@ -474,7 +474,7 @@ def test_server_answers_hello():
 def test_lobby_shows_code_then_starts_the_fight(app):
     client = FakeClient()
     lobby = LobbyScene(app, client=client)
-    assert client.sent == [{"type": "create"}]
+    assert client.sent == [{"type": "create", "name": "SPIELER"}]
     client.inbox.append({"type": "party", "code": "4821", "role": 0})
     render(lobby)
     assert lobby.code == "4821" and lobby.in_party
@@ -486,7 +486,7 @@ def test_lobby_shows_code_then_starts_the_fight(app):
 def test_lobby_reports_errors_and_goes_back(app):
     client = FakeClient()
     lobby = LobbyScene(app, code="1234", client=client)
-    assert client.sent == [{"type": "join", "code": "1234"}]
+    assert client.sent == [{"type": "join", "code": "1234", "name": "SPIELER"}]
     client.inbox.append({"type": "error", "message": "Party nicht gefunden"})
     render(lobby)
     assert lobby.error == "PARTY NICHT GEFUNDEN"

@@ -45,6 +45,7 @@ Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
 
 from __future__ import annotations
 
+from shared import config
 from shared.actions import Action
 from shared.engine import Engine, EventKind, GameEvent, MatchPhase
 from shared.fighter import ACTIONABLE_STATES, STATE_INFO, FighterState, FighterStats
@@ -129,6 +130,17 @@ def server_url(text: str, default_port: int) -> str:
         port = 443 if secure else default_port
     scheme = "wss" if secure else "ws"
     return f"{scheme}://{host}:{port}"
+
+
+NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789 -_"   # erlaubte Zeichen in Spielernamen
+
+
+def clean_name(raw, fallback: str = "SPIELER") -> str:
+    """Macht aus einem beliebigen Text einen erlaubten Spielernamen (Großbuchstaben, kurz).
+    Spiel und Server benutzen dieselbe Funktion – der Server prüft trotzdem selbst nach."""
+    text = str(raw or "").upper().replace("ß", "SS")
+    text = "".join(ch for ch in text if ch in NAME_CHARS).strip()
+    return text[:config.PLAYER_NAME_LENGTH].strip() or fallback
 
 
 def parse_address(text: str, default_port: int) -> tuple[str, int]:

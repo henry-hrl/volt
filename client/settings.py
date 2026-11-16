@@ -20,6 +20,7 @@ DEFAULTS = {
     "debug_at_start": config.DEBUG_AT_START,
     "debug_size": config.DEBUG_SIZE,
     "multiplayer_server": config.MULTIPLAYER_SERVER,
+    "player_name": "SPIELER",
 }
 RESERVED_KEYS = {"f11"}   # F11 bleibt immer Vollbild
 
@@ -31,6 +32,7 @@ class Settings:
     debug_at_start: bool = DEFAULTS["debug_at_start"]
     debug_size: str = DEFAULTS["debug_size"]
     multiplayer_server: str = DEFAULTS["multiplayer_server"]   # Adresse des Mehrspieler-Servers
+    player_name: str = DEFAULTS["player_name"]                 # Name im Mehrspieler-Modus
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 
     # ------------------------------------------------------------ Laden/Speichern
@@ -47,6 +49,8 @@ class Settings:
         settings.debug_at_start = bool(data.get("debug_at_start", settings.debug_at_start))
         if data.get("debug_size") in config.DEBUG_SIZES:
             settings.debug_size = data["debug_size"]
+        from shared.netplay import clean_name
+        settings.player_name = clean_name(data.get("player_name"), settings.player_name)
         address = data.get("multiplayer_server")
         if isinstance(address, str) and valid_address(address):
             settings.multiplayer_server = address

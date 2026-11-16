@@ -24,22 +24,15 @@ from dataclasses import dataclass
 from shared import config, netplay
 from shared.actions import Action
 from shared.engine import Engine
+from shared.netplay import clean_name
 from shared.player_input import PlayerInput
 
-NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789 -_"
 ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}
 
 
 def log(text: str) -> None:
     stamp = datetime.datetime.now().strftime("%H:%M:%S")
     print(f"[{stamp}] {text}", flush=True)
-
-
-def clean_name(raw, fallback: str = "SPIELER") -> str:
-    """Macht aus einem beliebigen Text einen erlaubten Spielernamen (Großbuchstaben, kurz)."""
-    text = str(raw or "").upper().replace("ß", "SS")
-    text = "".join(ch for ch in text if ch in NAME_CHARS).strip()
-    return text[:config.PLAYER_NAME_LENGTH].strip() or fallback
 
 
 class Player:

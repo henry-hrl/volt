@@ -61,8 +61,25 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
    die Adresse des Server-PCs ein – oder fügen sie mit **Strg+V** ein. Läuft der Server auf dem
    eigenen PC, passt `127.0.0.1:8766`. Mit **Enter** prüft das Spiel zuerst, ob unter der Adresse
    wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird sie gespeichert.
-3. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN** und bekommt einen **4-stelligen Code**.
-4. **Party beitreten:** Spieler B wählt **PARTY BEITRETEN** und tippt den Code ein. Der Kampf beginnt.
+3. **Name wählen:** unter **NAME ÄNDERN** (bis 10 Zeichen). Er steht im Kampf, im Turnierbaum und
+   bei öffentlichen Partys.
+4. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN**, stellt Art und Sichtbarkeit ein und
+   bekommt einen **4-stelligen Code**.
+5. **Beitreten:** mit **MIT CODE BEITRETEN** (Code eintippen) oder – bei öffentlichen Partys – über
+   **ÖFFENTLICHE PARTYS** (Liste, auswählen, Enter).
+
+**Privat oder öffentlich:** Eine *private* Party findet man nur mit dem Code. Eine *öffentliche*
+steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis sie voll ist.
+
+**Duell oder Turnier:**
+
+- *Duell:* zwei Spieler, ein Kampf, danach Revanche, wenn beide wollen.
+- *Turnier:* K.-o.-System mit 4 oder 8 Plätzen. Es startet von selbst, wenn alle Plätze besetzt
+  sind; der Ersteller kann es mit Enter auch früher starten (ab 2 Spielern, freie Plätze werden
+  zu Freilosen). Der **Turnierbaum** zeigt alle Paarungen und Ergebnisse live. Wer verliert,
+  scheidet aus und kann weiter zuschauen; zwischen den Runden sind 8 Sekunden Pause. Bei einem
+  Unentschieden kommt weiter, wer mehr Lebenspunkte hat. Wer das Turnier verlässt, gibt auf –
+  der Gegner kommt kampflos weiter.
 
 Kopieren und Einfügen: Im Adressfeld gehen **Strg+V** (einfügen), **Strg+C** (kopieren),
 **Strg+X** (ausschneiden) und **Entf** (Feld leeren). Im Warteraum kopiert **Strg+C** den
@@ -96,10 +113,18 @@ selbst. Im kostenlosen Tarif legt Render den Server nach 15 Minuten ohne Besuche
 erste Verbinden danach dauert bis zu einer Minute (das Spiel wartet so lange). Alternativ liest
 Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt alles selbst ein.
 
-**Wie es technisch funktioniert** (`server/multiplayer_server.py`, `shared/netplay.py`): Der Server
-rechnet den Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
+**Die Webseite des Servers:** Öffnet man die Adresse des Servers im Browser (lokal
+`http://127.0.0.1:8766/`, bei Render `https://mein-server.onrender.com`), sieht man eine Seite im
+Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift – mit **Live-Statistik**:
+Spieler online, laufende Kämpfe, Partys und Turniere, die Liste der öffentlichen Partys sowie
+Kämpfe, K.-o.-Quote, beendete Turniere und Laufzeit seit dem Start. Die Zahlen aktualisieren sich
+alle 2 Sekunden (`/api/stats` liefert sie als JSON). Code: `server/website.py`.
+
+**Wie es technisch funktioniert** (`server/multiplayer_rooms.py`, `shared/netplay.py`): Der Server
+rechnet jeden Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
 schicken nur Tastendrücke und bekommen 60-mal pro Sekunde den Spielzustand zurück. So sehen beide
-dasselbe, und niemand kann schummeln.
+dasselbe, und niemand kann schummeln. Auch das Turnier ist ein Automat:
+WARTEN → LÄUFT (Runde für Runde) → BEENDET.
 
 ## Steuerung
 
@@ -144,6 +169,8 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
   protocol.py    Nachrichtenformate Spiel <-> KI-Server (JSON)
   netplay.py     Nachrichtenformate Spiel <-> Mehrspieler-Server
+  palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
+  pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI
   tactical_fsm.py  taktischer Automat (AGGRESSIV / DEFENSIV / KONTER / ERHOLEN)
@@ -169,7 +196,9 @@ client/   das Spiel mit Fenster (pygame-ce)
 server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
-  multiplayer_server.py  Mehrspieler-Server: Partys mit 4-stelligem Code, rechnet die Kämpfe
+  multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
+  multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
+  website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
 requirements-server.txt  nur das, was der Mehrspieler-Server beim Hoster braucht (websockets)
 render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json

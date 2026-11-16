@@ -54,7 +54,7 @@ class Hud:
             pygame.draw.line(ui, pal.BLACK, (seg, y), (seg, y + height - 1))
 
     def draw(self, ui: pygame.Surface, engine: Engine, names: tuple[str, str],
-             ai_mode: str, tick: int) -> None:
+             status: str, tick: int) -> None:
         jab_cost = attack_spec(Action.JAB).stamina_cost
         for fighter, name in zip(engine.fighters, names):
             right = fighter.index == 1
@@ -72,8 +72,13 @@ class Hud:
                 self.font.draw(ui, "ERSCHÖPFT", (x + (BAR_WIDTH if right else 0), 52),
                                pal.ORANGE, align="right" if right else "left")
         self._draw_clock(ui, engine)
-        mode_color = {"SERVER": pal.GREEN, "OFFLINE": pal.ORANGE}.get(ai_mode, pal.GREY)
-        self.font.draw(ui, f"KI: {ai_mode}", (UI_WIDTH - 8, UI_HEIGHT - 12), mode_color, align="right")
+        if "OFFLINE" in status:
+            status_color = pal.ORANGE
+        elif "SERVER" in status or "ONLINE" in status:
+            status_color = pal.GREEN
+        else:
+            status_color = pal.GREY
+        self.font.draw(ui, status, (UI_WIDTH - 8, UI_HEIGHT - 12), status_color, align="right")
 
     def _draw_clock(self, ui: pygame.Surface, engine: Engine) -> None:
         box = pygame.Rect(0, 4, 60, 34)

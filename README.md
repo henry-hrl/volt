@@ -32,7 +32,8 @@ Hinweis: Eine eigene Umgebung ist wichtig, weil sich das alte `pygame` und `pyga
 |---|---|
 | `start_server.bat` | Startet den KI-Server (zuerst starten, Fenster offen lassen) |
 | `start_game.bat` | Startet das Spiel (richtet beim ersten Mal automatisch alles ein) |
-| `train.bat` | Trainiert die KI ohne Grafik: alle Stufen neu oder den Champion weiter |
+| `train.bat` | Trainiert die KI ohne Grafik (jede Stufe einzeln, neu oder weiter) |
+| `start_multiplayer_server.bat` | Startet den Mehrspieler-Server (Mensch gegen Mensch über das Netzwerk) |
 | `run_tests.bat` | Führt alle automatischen Tests und einen kurzen Smoke-Test aus |
 
 **Mit Server spielen:** erst `start_server.bat`, dann `start_game.bat`. Unten rechts im Kampf steht
@@ -41,13 +42,41 @@ automatisch im Spiel weiter – dann steht dort orange **„KI: OFFLINE“**.
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
-- `--scene title|fight|stats|settings` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
+- `--scene title|fight|stats|settings|multiplayer` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
 - `--difficulty anfaenger|profi|champion` – Schwierigkeitsstufe beim Direktstart
 - `--offline` – KI-Server nicht benutzen
 - `--smoke` – Bot gegen KI, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
 
-Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
+Ablauf gegen die KI: Titel → GEGEN DIE KI → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
 (Sieger, Treffer, Trefferquote, Blocks …) → Revanche oder Hauptmenü.
+
+## Mehrspieler (Mensch gegen Mensch)
+
+Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen PC.
+
+1. **Server starten:** auf *einem* Rechner `start_multiplayer_server.bat` doppelklicken und das
+   Fenster offen lassen. Es zeigt die Adressen an, unter denen der Server erreichbar ist
+   (z. B. `192.168.1.20:8766`). Beim ersten Start fragt die Windows-Firewall nach – „Zulassen“.
+2. **Adresse eintragen:** beide Spieler wählen im Spiel **MEHRSPIELER → SERVER ÄNDERN** und tippen
+   die Adresse des Server-PCs ein. Läuft der Server auf dem eigenen PC, passt `127.0.0.1:8766`.
+3. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN** und bekommt einen **4-stelligen Code**.
+4. **Party beitreten:** Spieler B wählt **PARTY BEITRETEN** und tippt den Code ein. Der Kampf beginnt.
+
+Wer die Party erstellt, boxt links (blaue Hose), wer beitritt, rechts (rote Hose). Für beide gilt:
+A bewegt den eigenen Boxer nach links, D nach rechts. Nach dem Kampf gibt es eine Revanche,
+wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf läuft dabei weiter).
+
+**Wo kann der Server laufen?**
+
+- *Gleicher PC:* zum Ausprobieren zwei Spiele und den Server auf einem Rechner starten.
+- *Gleiches Netzwerk (WLAN/LAN):* Server auf einem PC, die anderen verbinden sich mit seiner IP.
+- *Internet:* Server auf einem Rechner mit öffentlicher Adresse (gemieteter Server) oder Port 8766
+  im Router an den Server-PC weiterleiten. Die Spieler tragen dann diese Adresse ein.
+
+**Wie es technisch funktioniert** (`server/multiplayer_server.py`, `shared/netplay.py`): Der Server
+rechnet den Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
+schicken nur Tastendrücke und bekommen 60-mal pro Sekunde den Spielzustand zurück. So sehen beide
+dasselbe, und niemand kann schummeln.
 
 ## Steuerung
 
@@ -91,6 +120,8 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   engine.py    deterministische Kampfsimulation mit 60 Ticks pro Sekunde
   observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
   protocol.py    Nachrichtenformate Spiel <-> KI-Server (JSON)
+  netplay.py     Nachrichtenformate Spiel <-> Mehrspieler-Server
+  player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI
   tactical_fsm.py  taktischer Automat (AGGRESSIV / DEFENSIV / KONTER / ERHOLEN)
   predictor.py     Markov-Vorhersage der nächsten Spieleraktion
@@ -102,8 +133,8 @@ ai/       die KI
 client/   das Spiel mit Fenster (pygame-ce)
   main.py          Hauptschleife, Fixed Timestep, Smoke-Test
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
-  input_handler.py Tasten -> Aktionen (mit Eingabe-Puffer)
   net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
+  multiplayer.py   Verbindung zum Mehrspieler-Server
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
@@ -114,6 +145,7 @@ client/   das Spiel mit Fenster (pygame-ce)
 server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
+  multiplayer_server.py  Mehrspieler-Server: Partys mit 4-stelligem Code, rechnet die Kämpfe
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
   models/checkpoints/ Zwischenstände fürs Self-Play (nicht im Git)

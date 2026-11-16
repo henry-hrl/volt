@@ -1,0 +1,385 @@
+"""Tests für den Mehrspieler-Modus: Protokoll, Party-Logik, echter Server, Bildschirme."""
+
+import asyncio
+import json
+import os
+import socket
+import threading
+import time
+
+import pygame
+import pytest
+
+from client.app import App
+from client.multiplayer import MultiplayerClient
+from client.scenes.online_scenes import (JoinCodeScene, LobbyScene, MultiplayerMenuScene,
+                                         OnlineFightScene, OnlineResultScene, ServerAddressScene)
+from server.multiplayer_server import Party, PartyManager, Player, serve
+from shared import config, netplay
+from shared.actions import Action
+from shared.engine import Engine, MatchPhase
+from shared.fighter import FighterState
+from tests.conftest import make_engine, press, run
+
+
+# ------------------------------------------------------------------ Protokoll
+def test_snapshot_roundtrip_copies_the_whole_fight():
+    engine = make_engine(distance=40)
+    events = press(engine, Action.JAB, Action.BLOCK)
+    events += run(engine, Action.NONE, Action.BLOCK, ticks=7)
+    message = json.loads(json.dumps(netplay.snapshot(engine, events)))   # wie über das Netz
+    mirror = Engine()
+    received = netplay.apply_snapshot(mirror, message)
+    for original, copy in zip(engine.fighters, mirror.fighters):
+        assert (copy.x, copy.hp, copy.stamina) == (round(original.x, 2), round(original.hp, 2),
+                                                   round(original.stamina, 2))
+        assert copy.state is original.state and copy.phase is original.phase
+        assert copy.can_act == original.can_act and copy.state_timer == original.state_timer
+    assert mirror.round == engine.round and mirror.phase is engine.phase
+    assert [e.kind for e in received] == [e.kind for e in events]
+
+
+def test_final_snapshot_carries_the_statistics():
+    engine = make_engine(distance=40)
+    engine.fighters[1].hp = 2.0
+    press(engine, Action.JAB)
+    events = run(engine, ticks=10)
+    mirror = Engine()
+    netplay.apply_snapshot(mirror, netplay.snapshot(engine, events))
+    assert mirror.is_over and mirror.winner == 0 and mirror.result_reason == "KO"
+    assert mirror.fighters[0].stats.punches_landed == 1
+
+
+def test_parse_address():
+    assert netplay.parse_address("192.168.1.20:9000", 8766) == ("192.168.1.20", 9000)
+    assert netplay.parse_address(" Mein-PC ", 8766) == ("mein-pc", 8766)
+    assert netplay.parse_address("ws://boxen.example.org:8766/", 1) == ("boxen.example.org", 8766)
+    for bad in ("", ":8766", "host:abc", "host:99999"):
+        with pytest.raises(ValueError):
+            netplay.parse_address(bad, 8766)
+
+
+# --------------------------------------------------------- Party-Logik (ohne Netz)
+class FakePlayer(Player):
+    def __init__(self):
+        self.sent = []
+        super().__init__(self.sent.append)
+
+    def last(self, kind):
+        return [m for m in self.sent if m["type"] == kind][-1]
+
+
+def party_of_two(manager):
+    host, guest = FakePlayer(), FakePlayer()
+    manager.handle(host, {"type": "create"})
+    manager.handle(guest, {"type": "join", "code": host.last("party")["code"]})
+    return host, guest
+
+
+def test_create_gives_a_four_digit_code():
+    manager = PartyManager(seed=1)
+    host = FakePlayer()
+    manager.handle(host, {"type": "create"})
+    party = host.last("party")
+    assert len(party["code"]) == 4 and party["code"].isdigit() and party["role"] == 0
+    assert party["code"] in manager.parties
+
+
+def test_codes_are_unique():
+    manager = PartyManager(seed=1)
+    codes = set()
+    for _ in range(150):
+        player = FakePlayer()
+        manager.handle(player, {"type": "create"})
+        codes.add(player.last("party")["code"])
+    assert len(codes) == 150
+
+
+def test_join_starts_the_match_for_both():
+    manager = PartyManager(seed=2)
+    host, guest = party_of_two(manager)
+    assert guest.last("party")["role"] == 1
+    assert host.last("start")["role"] == 0 and guest.last("start")["role"] == 1
+
+
+def test_join_errors():
+    manager = PartyManager(seed=3)
+    lonely = FakePlayer()
+    manager.handle(lonely, {"type": "join", "code": "0000"})
+    assert lonely.last("error")["message"] == "Party nicht gefunden"
+    host, guest = party_of_two(manager)
+    third = FakePlayer()
+    manager.handle(third, {"type": "join", "code": host.last("party")["code"]})
+    assert third.last("error")["message"] == "Party ist schon voll"
+    manager.handle(third, {"type": "quatsch"})
+    assert third.last("error")["message"] == "Unbekannte Nachricht"
+
+
+def test_server_runs_the_fight_from_key_presses():
+    manager = PartyManager(seed=4)
+    host, guest = party_of_two(manager)
+    party = manager.parties[host.last("party")["code"]]
+    for _ in range(config.INTRO_TICKS):
+        manager.tick_all()
+    assert party.engine.phase is MatchPhase.FIGHTING
+    manager.handle(host, {"type": "press", "action": "JAB"})
+    manager.handle(guest, {"type": "press", "action": "BLOCK"})
+    manager.tick_all()
+    assert party.engine.fighters[0].state is FighterState.JAB_STARTUP
+    assert party.engine.fighters[1].state is FighterState.BLOCK
+    assert host.last("state")["f"][0][3] == "JAB_STARTUP"      # beide bekommen denselben Zustand
+    assert host.last("state") == guest.last("state")
+    manager.handle(guest, {"type": "release", "action": "BLOCK"})
+    manager.tick_all()
+    assert party.engine.fighters[1].state is FighterState.IDLE
+    manager.handle(host, {"type": "press", "action": "FLIEGEN"})   # Unsinn wird ignoriert
+    manager.tick_all()
+
+
+def test_rematch_needs_both_players():
+    manager = PartyManager(seed=5)
+    host, guest = party_of_two(manager)
+    party = manager.parties[host.last("party")["code"]]
+    party.engine._finish(0, "KO", [])
+    manager.tick_all()                       # letzter Zustand geht raus
+    assert "stats" in host.last("state")
+    first_engine = party.engine
+    manager.handle(host, {"type": "rematch"})
+    assert guest.last("rematch_request") and party.engine is first_engine
+    manager.handle(guest, {"type": "rematch"})
+    assert party.engine is not first_engine and not party.engine.is_over
+    assert len([m for m in host.sent if m["type"] == "start"]) == 2
+
+
+def test_leaving_tells_the_other_player_and_removes_the_party():
+    manager = PartyManager(seed=6)
+    host, guest = party_of_two(manager)
+    manager.disconnect(guest)
+    assert host.last("opponent_left")
+    assert manager.parties == {} and host.party is None
+
+
+def test_waiting_party_expires(monkeypatch):
+    manager = PartyManager(seed=7)
+    host = FakePlayer()
+    manager.handle(host, {"type": "create"})
+    monkeypatch.setattr(config, "MULTIPLAYER_WAIT_SECONDS", -1)
+    manager.tick_all()
+    assert manager.parties == {} and host.last("error")
+
+
+# ------------------------------------------------------ echter Server im Thread
+@pytest.fixture
+def server_address():
+    loop = asyncio.new_event_loop()
+    ready, holder = threading.Event(), {}
+
+    async def main():
+        holder["stop"] = asyncio.Event()
+        started = asyncio.Event()
+        task = asyncio.create_task(serve("127.0.0.1", 0, ready=started, stop=holder["stop"]))
+        await started.wait()
+        ready.set()
+        await task
+
+    thread = threading.Thread(target=lambda: loop.run_until_complete(main()), daemon=True)
+    thread.start()
+    assert ready.wait(5)
+    yield f"127.0.0.1:{serve.port}"
+    loop.call_soon_threadsafe(holder["stop"].set)
+    thread.join(5)
+
+
+def wait_for_message(client, kind, seconds=5.0):
+    """Wartet auf eine Nachricht dieser Art. Andere Nachrichten bleiben für später liegen."""
+    backlog = client.__dict__.setdefault("backlog", [])
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        backlog.extend(client.poll())
+        for index, message in enumerate(backlog):
+            if message["type"] == kind:
+                del backlog[:index + 1]
+                return message
+        time.sleep(0.01)
+    raise AssertionError(f"Keine '{kind}'-Nachricht bekommen (Zustand {client.state}, {client.error})")
+
+
+def test_two_games_fight_over_the_network(server_address):
+    host, guest = MultiplayerClient(server_address), MultiplayerClient(server_address)
+    host.send({"type": "create"})
+    code = wait_for_message(host, "party")["code"]
+    guest.send({"type": "join", "code": code})
+    assert wait_for_message(guest, "party")["role"] == 1
+    assert wait_for_message(host, "start")["role"] == 0
+    assert wait_for_message(guest, "start")["role"] == 1
+    first = wait_for_message(host, "state")
+    time.sleep(0.3)                                    # der Server tickt von alleine weiter
+    later = [m for m in host.backlog + host.poll() if m["type"] == "state"][-1]
+    assert later["t"] > first["t"] + 5
+    host.backlog.clear()
+    guest.close()
+    assert wait_for_message(host, "opponent_left")
+    host.close()
+
+
+def test_unreachable_server_is_reported():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    client = MultiplayerClient(f"127.0.0.1:{port}")
+    client.thread.join(10)
+    assert client.state == MultiplayerClient.FAILED and client.error
+
+
+# ----------------------------------------------------------------- Bildschirme
+class FakeClient:
+    """Ersatz für die Netzwerkverbindung: Nachrichten werden nur gemerkt."""
+
+    state = MultiplayerClient.CONNECTED
+    error = ""
+
+    def __init__(self):
+        self.sent, self.inbox, self.closed = [], [], False
+
+    def send(self, message):
+        self.sent.append(message)
+
+    def poll(self):
+        messages, self.inbox = self.inbox, []
+        return messages
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.setitem(os.environ, "SDL_VIDEODRIVER", "dummy")
+    pygame.init()
+    pygame.display.set_mode((320, 180))
+    application = App()
+    application.use_server = False
+    return application
+
+
+def key(scene, k, unicode=""):
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=k, unicode=unicode))
+
+
+def render(scene, ticks=3):
+    world = pygame.Surface((config.INTERNAL_WIDTH, config.INTERNAL_HEIGHT))
+    ui = pygame.Surface((640, 360), pygame.SRCALPHA)
+    for _ in range(ticks):
+        scene.update()
+        scene.draw_world(world)
+        scene.draw_ui(ui)
+        scene.draw_screen(pygame.Surface((1280, 720)))
+
+
+def test_title_leads_to_multiplayer_menu(app):
+    from client.scenes.menus import TitleScene
+    title = TitleScene(app)
+    key(title, pygame.K_DOWN)
+    key(title, pygame.K_RETURN)
+    assert isinstance(title.next_scene, MultiplayerMenuScene)
+    render(title.next_scene)
+
+
+def test_code_entry_accepts_only_four_digits(app):
+    scene = JoinCodeScene(app)
+    for char in "4a8217":
+        key(scene, pygame.K_UNKNOWN, unicode=char)
+    assert scene.code == "4821"
+    key(scene, pygame.K_BACKSPACE)
+    assert scene.code == "482"
+    key(scene, pygame.K_RETURN)
+    assert scene.next_scene is None            # zu kurz: noch kein Beitritt
+    render(scene)
+
+
+def test_server_address_is_validated_and_saved(app):
+    scene = ServerAddressScene(app)
+    scene.text = ""
+    for char in "192.168.1.20:9000":
+        key(scene, pygame.K_UNKNOWN, unicode=char)
+    key(scene, pygame.K_RETURN)
+    assert app.settings.multiplayer_server == "192.168.1.20:9000"
+    assert config.MULTIPLAYER_SERVER == "192.168.1.20:9000"
+    assert json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))["multiplayer_server"] \
+        == "192.168.1.20:9000"
+    bad = ServerAddressScene(app)
+    bad.text = "host:abc"
+    key(bad, pygame.K_RETURN)
+    assert bad.error and bad.next_scene is None
+    render(bad)
+
+
+def test_lobby_shows_code_then_starts_the_fight(app):
+    client = FakeClient()
+    lobby = LobbyScene(app, client=client)
+    assert client.sent == [{"type": "create"}]
+    client.inbox.append({"type": "party", "code": "4821", "role": 0})
+    render(lobby)
+    assert lobby.code == "4821" and lobby.in_party
+    client.inbox.append({"type": "start", "role": 0})
+    lobby.update()
+    assert isinstance(lobby.next_scene, OnlineFightScene)
+
+
+def test_lobby_reports_errors_and_goes_back(app):
+    client = FakeClient()
+    lobby = LobbyScene(app, code="1234", client=client)
+    assert client.sent == [{"type": "join", "code": "1234"}]
+    client.inbox.append({"type": "error", "message": "Party nicht gefunden"})
+    render(lobby)
+    assert lobby.error == "PARTY NICHT GEFUNDEN"
+    key(lobby, pygame.K_RETURN)
+    assert isinstance(lobby.next_scene, MultiplayerMenuScene) and client.closed
+
+
+def test_online_fight_sends_keys_and_shows_server_state(app):
+    client = FakeClient()
+    fight = OnlineFightScene(app, client, role=1, code="4821")
+    assert fight.names == ("GEGNER", "DU")
+    key(fight, pygame.K_j)
+    key(fight, pygame.K_a)        # rechter Spieler: A (nach links) = auf den Gegner zu = VOR
+    fight.handle_event(pygame.event.Event(pygame.KEYUP, key=pygame.K_a))
+    assert client.sent == [{"type": "press", "action": "JAB"},
+                           {"type": "press", "action": "STEP_FORWARD"},
+                           {"type": "release", "action": "STEP_FORWARD"}]
+    server_engine = make_engine(distance=40)
+    events = press(server_engine, Action.NONE, Action.JAB)
+    client.inbox.append(netplay.snapshot(server_engine, events))
+    render(fight)
+    assert fight.engine.fighters[1].state is FighterState.JAB_STARTUP
+    assert fight.status_text == "ONLINE - PARTY 4821"
+
+
+def test_online_fight_ends_in_result_with_rematch(app):
+    client = FakeClient()
+    fight = OnlineFightScene(app, client, role=0, code="4821")
+    server_engine = make_engine(distance=40)
+    server_engine.fighters[1].hp = 0.0
+    server_engine._finish(0, "KO", [])
+    client.inbox.append(netplay.snapshot(server_engine, []))
+    for _ in range(config.KO_SCENE_DELAY_TICKS + 1):
+        fight.update()
+    result = fight.next_scene
+    assert isinstance(result, OnlineResultScene) and result.headline()[0] == "SIEG!"
+    render(result)
+    key(result, pygame.K_RETURN)                     # Revanche anfragen
+    assert client.sent[-1] == {"type": "rematch"} and result.waiting
+    client.inbox.append({"type": "start", "role": 0})
+    result.update()
+    assert isinstance(result.next_scene, OnlineFightScene)
+
+
+def test_opponent_leaving_returns_to_the_menu(app):
+    client = FakeClient()
+    fight = OnlineFightScene(app, client, role=0, code="4821")
+    client.inbox.append({"type": "opponent_left"})
+    render(fight)
+    assert "VERLASSEN" in fight.notice
+    for _ in range(300):
+        fight.update()
+    assert isinstance(fight.next_scene, MultiplayerMenuScene) and client.closed

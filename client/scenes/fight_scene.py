@@ -54,6 +54,9 @@ def play_sounds(events) -> None:
 
 
 class FightScene(Scene):
+    skins = SKINS             # welche Boxer links/rechts gezeichnet werden
+    debug_available = True    # DEBUG-Ansicht gibt es nur gegen die KI
+
     def __init__(self, app, left_bot: ScriptedBot | None = None):
         super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
@@ -77,6 +80,11 @@ class FightScene(Scene):
     def names(self) -> tuple[str, str]:
         left = "BOT" if self.left_bot else config.PLAYER_NAME.upper()
         return left, config.AI_NAME.upper()
+
+    @property
+    def status_text(self) -> str:
+        """Zeile unten rechts im HUD."""
+        return f"KI: {self.ai.mode}"
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -176,7 +184,7 @@ class FightScene(Scene):
         # Wer gerade zuschlägt, wird zuletzt (also vorne) gezeichnet.
         order = sorted(engine.fighters, key=lambda f: f.phase in (Phase.ACTIVE, Phase.RECOVERY))
         for fighter in order:
-            app.sprites.draw_fighter(world, SKINS[fighter.index], fighter.state, fighter.x, FLOOR_Y,
+            app.sprites.draw_fighter(world, self.skins[fighter.index], fighter.state, fighter.x, FLOOR_Y,
                                      fighter.facing, engine.tick_count + fighter.index * 12,
                                      flash=self.effects.is_flashing(fighter.index))
         self.effects.draw_world(world)
@@ -184,17 +192,21 @@ class FightScene(Scene):
 
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
-        self.hud.draw(ui, self.engine, self.names, self.ai.mode, self.tick)
-        if not self.show_states:
+        self.hud.draw(ui, self.engine, self.names, self.status_text, self.tick)
+        if self.debug_available and not self.show_states:
             key = config.CONTROLS.get("DEBUG", "f1").upper()
             self.app.font.draw(ui, f"{key}: DEBUG", (8, ui.get_height() - 12), pal.GREY)
         self.effects.draw_ui(ui, font)
         self._draw_banner(ui)
         if self.paused:
-            dim(ui)
-            self.hud.banner(ui, "PAUSE", pal.WHITE, scale=5, y=80)
-            panel(ui, pygame.Rect(UI_WIDTH // 2 - 100, 140, 200, 80))
-            self.pause_menu.draw(ui, font, UI_WIDTH // 2, 152, self.tick)
+            self._draw_pause_menu(ui)
+
+    def _draw_pause_menu(self, ui: pygame.Surface, title: str = "PAUSE") -> None:
+        dim(ui)
+        self.hud.banner(ui, title, pal.WHITE, scale=5, y=80)
+        height = 14 + 22 * len(self.pause_menu.items)
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 140, 220, height))
+        self.pause_menu.draw(ui, self.app.font, UI_WIDTH // 2, 152, self.tick)
 
     def _draw_banner(self, ui: pygame.Surface) -> None:
         engine = self.engine

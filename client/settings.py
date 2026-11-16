@@ -19,6 +19,7 @@ DEFAULTS = {
     "music_volume": config.MUSIC_VOLUME,
     "debug_at_start": config.DEBUG_AT_START,
     "debug_size": config.DEBUG_SIZE,
+    "multiplayer_server": config.MULTIPLAYER_SERVER,
 }
 RESERVED_KEYS = {"f11"}   # F11 bleibt immer Vollbild
 
@@ -29,6 +30,7 @@ class Settings:
     music_volume: float = DEFAULTS["music_volume"]
     debug_at_start: bool = DEFAULTS["debug_at_start"]
     debug_size: str = DEFAULTS["debug_size"]
+    multiplayer_server: str = DEFAULTS["multiplayer_server"]   # Adresse des Mehrspieler-Servers
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 
     # ------------------------------------------------------------ Laden/Speichern
@@ -45,6 +47,9 @@ class Settings:
         settings.debug_at_start = bool(data.get("debug_at_start", settings.debug_at_start))
         if data.get("debug_size") in config.DEBUG_SIZES:
             settings.debug_size = data["debug_size"]
+        address = data.get("multiplayer_server")
+        if isinstance(address, str) and valid_address(address):
+            settings.multiplayer_server = address
         for control, key in dict(data.get("controls", {})).items():
             if control in settings.controls and isinstance(key, str) and _valid_key(key):
                 settings.controls[control] = key
@@ -60,6 +65,7 @@ class Settings:
         config.MUSIC_VOLUME = self.music_volume
         config.DEBUG_AT_START = self.debug_at_start
         config.DEBUG_SIZE = self.debug_size
+        config.MULTIPLAYER_SERVER = self.multiplayer_server
         config.CONTROLS.clear()
         config.CONTROLS.update(self.controls)
 
@@ -82,6 +88,16 @@ class Settings:
                 swapped = other
         self.controls[control] = key_name
         return swapped
+
+
+def valid_address(text: str) -> bool:
+    """Ist das eine brauchbare Server-Adresse (Rechner oder Rechner:Port)?"""
+    from shared.netplay import parse_address
+    try:
+        parse_address(text, config.MULTIPLAYER_PORT)
+        return True
+    except ValueError:
+        return False
 
 
 def _volume(value, fallback: float) -> float:

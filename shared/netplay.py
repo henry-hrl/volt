@@ -1,0 +1,112 @@
+"""Mehrspieler: Nachrichten zwischen Spiel und Mehrspieler-Server.
+
+Grundidee ("server-autoritativ"):
+  * Der SERVER rechnet den Kampf mit derselben Engine wie im Einzelspieler.
+  * Die Spieler schicken nur ihre Tastendrücke (press/release).
+  * Der Server schickt 60-mal pro Sekunde den kompletten Spielzustand ("state") an beide.
+  * Jedes Spiel überträgt diesen Zustand auf eine eigene Engine-Kopie und zeichnet sie.
+So sehen beide Spieler garantiert dasselbe, und niemand kann schummeln.
+
+Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
+
+  Spiel -> Server
+    {"type": "create"}                          Party erstellen
+    {"type": "join", "code": "4821"}            Party beitreten
+    {"type": "press", "action": "JAB"}          Taste gedrückt
+    {"type": "release", "action": "BLOCK"}      Taste losgelassen
+    {"type": "release_all"}                     alle Tasten loslassen (z. B. Menü geöffnet)
+    {"type": "rematch"}                         Revanche gewünscht
+    {"type": "leave"}                           Party verlassen
+
+  Server -> Spiel
+    {"type": "party", "code": "4821", "role": 0}    Party erstellt/beigetreten
+                                                    (role 0 = links, 1 = rechts)
+    {"type": "start", "role": 0}                    beide da: der Kampf beginnt
+    {"type": "state", ...}                          Spielzustand eines Ticks (siehe snapshot)
+    {"type": "rematch_request"}                     der Gegner möchte eine Revanche
+    {"type": "opponent_left"}                       der Gegner ist weg
+    {"type": "error", "message": "..."}
+"""
+
+from __future__ import annotations
+
+from shared.actions import Action
+from shared.engine import Engine, EventKind, GameEvent, MatchPhase
+from shared.fighter import ACTIONABLE_STATES, STATE_INFO, FighterState, FighterStats
+
+CODE_LENGTH = 4
+STAT_NAMES = ("punches_thrown", "punches_landed", "damage_dealt", "damage_taken", "blocks",
+              "dodges", "whiffs", "counters", "punches_dodged")
+
+
+# ------------------------------------------------------------------ Ereignisse
+def encode_events(events: list[GameEvent]) -> list[list]:
+    return [[e.kind.value, e.attacker, e.defender, e.action.value if e.action else None,
+             round(e.damage, 2), e.counter] for e in events]
+
+
+def decode_events(data: list) -> list[GameEvent]:
+    return [GameEvent(EventKind(kind), attacker, defender, Action(action) if action else None,
+                      damage, counter) for kind, attacker, defender, action, damage, counter in data]
+
+
+# ------------------------------------------------------------------- Zustand
+def snapshot(engine: Engine, events: list[GameEvent]) -> dict:
+    """Macht aus dem Zustand der Engine eine "state"-Nachricht."""
+    message = {
+        "type": "state",
+        "t": engine.tick_count,
+        "round": engine.round,
+        "left": engine.round_ticks_left,
+        "phase": engine.phase.value,
+        "timer": engine.phase_timer,
+        "winner": engine.winner,
+        "reason": engine.result_reason,
+        "f": [[round(f.x, 2), round(f.hp, 2), round(f.stamina, 2), f.state.value, f.state_timer]
+              for f in engine.fighters],
+        "ev": encode_events(events),
+    }
+    if engine.is_over:  # die Statistik braucht man nur für den Ergebnisbildschirm
+        message["stats"] = [[getattr(f.stats, name) for name in STAT_NAMES] for f in engine.fighters]
+    return message
+
+
+def apply_snapshot(engine: Engine, message: dict) -> list[GameEvent]:
+    """Überträgt eine "state"-Nachricht auf die lokale Engine-Kopie.
+    Gibt die Ereignisse dieses Ticks zurück (für Effekte und Sound)."""
+    engine.tick_count = message["t"]
+    engine.round = message["round"]
+    engine.round_ticks_left = message["left"]
+    engine.phase = MatchPhase(message["phase"])
+    engine.phase_timer = message["timer"]
+    engine.winner = message["winner"]
+    engine.result_reason = message["reason"]
+    for fighter, (x, hp, stamina, state, timer) in zip(engine.fighters, message["f"]):
+        fighter.x, fighter.hp, fighter.stamina = x, hp, stamina
+        fighter.state = FighterState(state)
+        fighter.phase, fighter.current_attack = STATE_INFO[fighter.state]
+        fighter.can_act = fighter.state in ACTIONABLE_STATES
+        fighter.state_timer = timer
+    for fighter, values in zip(engine.fighters, message.get("stats", [])):
+        fighter.stats = FighterStats(**dict(zip(STAT_NAMES, values)))
+    return decode_events(message.get("ev", []))
+
+
+def parse_address(text: str, default_port: int) -> tuple[str, int]:
+    """"192.168.1.20:8766" -> ("192.168.1.20", 8766). Ohne Port gilt der Standard-Port."""
+    text = text.strip().lower()
+    for prefix in ("ws://", "wss://", "http://", "https://"):
+        if text.startswith(prefix):
+            text = text[len(prefix):]
+    text = text.rstrip("/")
+    if not text:
+        raise ValueError("Adresse fehlt")
+    host, _, port_text = text.partition(":")
+    if not host:
+        raise ValueError("Rechnername fehlt")
+    port = default_port
+    if port_text:
+        if not port_text.isdigit() or not 0 < int(port_text) < 65536:
+            raise ValueError("Port muss eine Zahl von 1 bis 65535 sein")
+        port = int(port_text)
+    return host, port

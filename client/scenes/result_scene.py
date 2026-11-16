@@ -16,6 +16,9 @@ SKINS = ("player", "ai")
 
 
 class ResultScene(Scene):
+    skins = SKINS      # welche Boxer links/rechts gezeichnet werden
+    my_index = 0       # auf welcher Seite "ich" stehe (für SIEG / NIEDERLAGE)
+
     def __init__(self, app, engine: Engine, names: tuple[str, str]):
         super().__init__(app)
         self.engine = engine
@@ -40,7 +43,7 @@ class ResultScene(Scene):
             return "UNENTSCHIEDEN", pal.YELLOW
         if self.names[0] == "BOT":  # Smoke-Test: Bot gegen Bot
             return f"{self.names[winner]} GEWINNT", pal.YELLOW
-        return ("SIEG!", pal.GREEN) if winner == 0 else ("NIEDERLAGE", pal.RED)
+        return ("SIEG!", pal.GREEN) if winner == self.my_index else ("NIEDERLAGE", pal.RED)
 
     def reason(self) -> str:
         engine = self.engine
@@ -78,7 +81,7 @@ class ResultScene(Scene):
             state = FighterState.KO if lost and engine.result_reason == "KO" else \
                 FighterState.HITSTUN if lost else FighterState.IDLE
             app.ring.draw_shadow(world, x)
-            app.sprites.draw_fighter(world, SKINS[index], state, x, FLOOR_Y, facing, self.tick)
+            app.sprites.draw_fighter(world, self.skins[index], state, x, FLOOR_Y, facing, self.tick)
         app.ring.draw_foreground(world)
 
     def draw_ui(self, ui: pygame.Surface) -> None:

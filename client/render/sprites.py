@@ -93,7 +93,11 @@ PLAYER_SKIN = Skin("player", body=pal.SKIN, body_shade=pal.SKIN_DARK, trunks=pal
 AI_SKIN = Skin("ai", body=pal.GREY, body_shade=pal.SLATE, trunks=pal.RED,
                trunks_shade=pal.DARK_RED, gloves=pal.YELLOW, gloves_shade=pal.ORANGE,
                shoes=pal.DARK_BLUE, eye=pal.GREEN, robot=True)
-SKINS = {"player": PLAYER_SKIN, "ai": AI_SKIN}
+# Zweiter menschlicher Boxer (Mehrspieler): blonde Haare, rote Hose, blaue Handschuhe
+PLAYER2_SKIN = Skin("player2", body=pal.SKIN, body_shade=pal.SKIN_DARK, trunks=pal.RED,
+                    trunks_shade=pal.DARK_RED, gloves=pal.BLUE, gloves_shade=pal.DARK_BLUE,
+                    shoes=pal.WHITE, eye=pal.BLACK, hair=pal.YELLOW)
+SKINS = {"player": PLAYER_SKIN, "ai": AI_SKIN, "player2": PLAYER2_SKIN}
 
 
 # ---------------------------------------------------------------------------

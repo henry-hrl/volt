@@ -166,6 +166,16 @@ SERVER_MAX_LAG_TICKS = 15      # so viele unbeantwortete Ticks -> Server gilt al
 SERVER_TIMEOUT = 0.5           # Sekunden ohne Antwort -> Server gilt als ausgefallen
 
 # ---------------------------------------------------------------------------
+# Mehrspieler: zwei Menschen boxen über einen eigenen Server gegeneinander
+# ---------------------------------------------------------------------------
+MULTIPLAYER_BIND = "0.0.0.0"              # der Server lauscht auf allen Netzwerk-Adressen
+MULTIPLAYER_PORT = 8766
+MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verbindet (einstellbar)
+MULTIPLAYER_CONNECT_TIMEOUT = 5.0         # Sekunden Geduld beim Verbinden
+MULTIPLAYER_MAX_PARTIES = 200             # mehr Partys gleichzeitig nimmt der Server nicht an
+MULTIPLAYER_WAIT_SECONDS = 600            # so lange darf eine Party auf den zweiten Spieler warten
+
+# ---------------------------------------------------------------------------
 # KI: Beobachtung, Entscheidungen, Lernen
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

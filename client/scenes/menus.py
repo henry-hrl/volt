@@ -32,8 +32,8 @@ class TitleScene(Scene):
     music = "menu"
     def __init__(self, app):
         super().__init__(app)
-        self.menu = Menu([("KAMPF STARTEN", "fight"), ("KI-STATISTIK", "stats"),
-                          ("EINSTELLUNGEN", "settings"),
+        self.menu = Menu([("GEGEN DIE KI", "fight"), ("MEHRSPIELER", "multiplayer"),
+                          ("KI-STATISTIK", "stats"), ("EINSTELLUNGEN", "settings"),
                           ("BEENDEN", "quit")])
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -42,6 +42,9 @@ class TitleScene(Scene):
         choice = self.menu.handle_key(event.key)
         if choice == "fight":
             self.next_scene = DifficultyScene(self.app)
+        elif choice == "multiplayer":
+            from client.scenes.online_scenes import MultiplayerMenuScene
+            self.next_scene = MultiplayerMenuScene(self.app)
         elif choice == "stats":
             from client.scenes.stats_scene import StatsScene
             self.next_scene = StatsScene(self.app)
@@ -62,9 +65,9 @@ class TitleScene(Scene):
         font.draw(ui, "KI IM RING", (UI_WIDTH // 2, 26 + bob), pal.YELLOW, scale=8, align="center")
         font.draw(ui, "EIN BOXSPIEL GEGEN EINE LERNENDE KI", (UI_WIDTH // 2, 96), pal.WHITE,
                   align="center")
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 120, 220, 104))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 132, self.tick)
-        font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 236),
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 116, 220, 124))
+        self.menu.draw(ui, font, UI_WIDTH // 2, 126, self.tick)
+        font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 250),
                   pal.WHITE, align="center")
         font.draw(ui, "INFORMATIK-PROJEKT 2026", (UI_WIDTH // 2, UI_HEIGHT - 20), pal.GREY,
                   align="center")

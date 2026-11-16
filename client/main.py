@@ -26,7 +26,7 @@ from client.render import palette as pal
 from shared import config
 
 MAX_TICKS_PER_FRAME = 5  # Schutz, falls der PC lange hängt: nicht unendlich nachholen
-START_SCENES = ("title", "fight", "stats", "settings")
+START_SCENES = ("title", "fight", "stats", "settings", "multiplayer")
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -68,11 +68,13 @@ def create_window() -> pygame.Surface:
 def first_scene(app: App, args: argparse.Namespace):
     from client.scenes.fight_scene import FightScene, make_smoke_scene
     from client.scenes.menus import TitleScene
+    from client.scenes.online_scenes import MultiplayerMenuScene
     from client.scenes.settings_scene import SettingsScene
     from client.scenes.stats_scene import StatsScene
     if args.smoke:
         return make_smoke_scene(app)
     return {"title": TitleScene, "fight": FightScene, "settings": SettingsScene,
+            "multiplayer": MultiplayerMenuScene,
             "stats": StatsScene}[args.scene](app)
 
 

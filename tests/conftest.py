@@ -42,5 +42,5 @@ def isolated_model_files(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "einstellungen.json")
     monkeypatch.setattr(config, "CONTROLS", dict(config.CONTROLS))   # Tests dürfen Tasten ändern
-    for name in ("SOUND_VOLUME", "MUSIC_VOLUME", "DEBUG_AT_START", "DEBUG_SIZE"):
+    for name in ("SOUND_VOLUME", "MUSIC_VOLUME", "DEBUG_AT_START", "DEBUG_SIZE", "MULTIPLAYER_SERVER"):
         monkeypatch.setattr(config, name, getattr(config, name))     # ... und Einstellungen

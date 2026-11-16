@@ -297,21 +297,178 @@ def test_code_entry_accepts_only_four_digits(app):
     render(scene)
 
 
-def test_server_address_is_validated_and_saved(app):
-    scene = ServerAddressScene(app)
-    scene.text = ""
-    for char in "192.168.1.20:9000":
+class FakeCheck:
+    """Ersatz für die Server-Prüfung: Ergebnis wird vom Test vorgegeben."""
+
+    result = (True, "Server gefunden")
+
+    def __init__(self, address):
+        self.address, self.done, self.ok, self.message = address, False, False, ""
+
+    def update(self):
+        self.done = True
+        self.ok, self.message = self.result
+
+    def cancel(self):
+        self.done, self.ok, self.message = True, False, "Prüfung abgebrochen"
+
+
+def typed(scene, text):
+    for char in text:
         key(scene, pygame.K_UNKNOWN, unicode=char)
+
+
+def test_server_address_is_saved_only_after_a_successful_check(app):
+    scene = ServerAddressScene(app, check_factory=FakeCheck)
+    key(scene, pygame.K_DELETE)                      # Feld leeren
+    typed(scene, "192.168.1.20:9000")
     key(scene, pygame.K_RETURN)
+    assert scene.check is not None                   # Prüfung läuft, noch nichts gespeichert
+    assert app.settings.multiplayer_server != "192.168.1.20:9000"
+    render(scene)
     assert app.settings.multiplayer_server == "192.168.1.20:9000"
     assert config.MULTIPLAYER_SERVER == "192.168.1.20:9000"
     assert json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))["multiplayer_server"] \
         == "192.168.1.20:9000"
-    bad = ServerAddressScene(app)
-    bad.text = "host:abc"
-    key(bad, pygame.K_RETURN)
-    assert bad.error and bad.next_scene is None
-    render(bad)
+    assert isinstance(scene.next_scene, MultiplayerMenuScene)
+    assert scene.next_scene.notice == "SERVER GEFUNDEN"
+    render(scene.next_scene)
+
+
+def test_server_address_is_not_saved_when_the_check_fails(app, monkeypatch):
+    monkeypatch.setattr(FakeCheck, "result", (False, "Server nicht erreichbar"))
+    before = app.settings.multiplayer_server
+    scene = ServerAddressScene(app, check_factory=FakeCheck)
+    key(scene, pygame.K_DELETE)
+    typed(scene, "falsch.example.org")
+    key(scene, pygame.K_RETURN)
+    render(scene)
+    assert scene.error == "SERVER NICHT ERREICHBAR" and scene.next_scene is None
+    assert app.settings.multiplayer_server == before and not config.SETTINGS_FILE.exists()
+    scene.text = "host:abc"                           # formal ungültig: gar keine Prüfung
+    key(scene, pygame.K_RETURN)
+    assert scene.check is None and "UNGÜLTIGE ADRESSE" in scene.error
+
+
+def test_check_can_be_cancelled(app):
+    scene = ServerAddressScene(app, check_factory=FakeCheck)
+    key(scene, pygame.K_RETURN)
+    key(scene, pygame.K_ESCAPE)
+    assert scene.check is None and scene.error == "PRÜFUNG ABGEBROCHEN" and scene.next_scene is None
+
+
+# ------------------------------------------------------------- Zwischenablage
+@pytest.fixture
+def fake_clipboard(monkeypatch):
+    from client import clipboard
+    box = {"text": ""}
+    monkeypatch.setattr(clipboard, "get_text", lambda: box["text"])
+    monkeypatch.setattr(clipboard, "set_text", lambda text: box.update(text=text) or True)
+    return box
+
+
+def ctrl(scene, k):
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=k, unicode="", mod=pygame.KMOD_LCTRL))
+
+
+def test_paste_and_copy_in_the_address_field(app, fake_clipboard):
+    scene = ServerAddressScene(app, check_factory=FakeCheck)
+    key(scene, pygame.K_DELETE)
+    fake_clipboard["text"] = "  https://Volt-Test.onrender.com/ \n"
+    ctrl(scene, pygame.K_v)
+    assert scene.text == "https://volt-test.onrender.com/"      # Leerzeichen weg, klein geschrieben
+    ctrl(scene, pygame.K_c)
+    assert fake_clipboard["text"] == "https://volt-test.onrender.com/"
+    ctrl(scene, pygame.K_x)                                      # ausschneiden
+    assert scene.text == ""
+    fake_clipboard["text"] = "!!!"
+    ctrl(scene, pygame.K_v)
+    assert scene.text == "" and "KEINE ADRESSE" in scene.info
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_v, unicode="\x16",
+                                          mod=pygame.KMOD_LCTRL))
+    assert scene.text == ""                                      # Strg+V tippt kein "v"
+    render(scene)
+
+
+def test_paste_code_and_copy_party_code(app, fake_clipboard):
+    join = JoinCodeScene(app)
+    fake_clipboard["text"] = "Code: 48 21 (komm rein)"
+    ctrl(join, pygame.K_v)
+    assert join.code == "4821"
+    client = FakeClient()
+    lobby = LobbyScene(app, client=client)
+    client.inbox.append({"type": "party", "code": "0920", "role": 0})
+    lobby.update()
+    ctrl(lobby, pygame.K_c)
+    assert fake_clipboard["text"] == "0920" and lobby.copied_ticks > 0
+    render(lobby)
+
+
+def test_real_clipboard_roundtrip(app):
+    from client import clipboard
+    before = clipboard.get_text()
+    if not clipboard.set_text("ki-im-ring-test"):
+        pytest.skip("keine Zwischenablage verfügbar (z. B. ohne Fenster)")
+    try:
+        assert clipboard.get_text() == "ki-im-ring-test"
+    finally:
+        clipboard.set_text(before)
+
+
+# --------------------------------------------------------------- Server-Prüfung
+def run_check(check, seconds=10.0):
+    deadline = time.monotonic() + seconds
+    while not check.done and time.monotonic() < deadline:
+        check.update()
+        time.sleep(0.01)
+    return check
+
+
+def test_check_accepts_a_real_server(server_address):
+    from client.multiplayer import ServerCheck
+    check = run_check(ServerCheck(server_address))
+    assert check.done and check.ok and check.message == "Server gefunden"
+
+
+def test_check_rejects_an_unreachable_address():
+    from client.multiplayer import ServerCheck
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    check = run_check(ServerCheck(f"127.0.0.1:{port}"))
+    assert check.done and not check.ok and check.message == "Server nicht erreichbar"
+
+
+def test_check_rejects_something_that_is_not_our_server():
+    from client.multiplayer import ServerCheck
+    client = FakeClient()
+    client.inbox.append({"type": "welcome", "game": "ein-anderes-spiel", "version": 1})
+    check = ServerCheck("irgendwo", client=client)
+    check.update()
+    assert check.done and not check.ok and "kein KI-im-Ring-Server" in check.message and client.closed
+    wrong_version = FakeClient()
+    wrong_version.inbox.append({"type": "welcome", "game": netplay.GAME_ID, "version": 99})
+    check = ServerCheck("irgendwo", client=wrong_version)
+    check.update()
+    assert not check.ok and "Versionen" in check.message
+
+
+def test_check_accepts_an_older_server_without_hello():
+    from client.multiplayer import ServerCheck
+    client = FakeClient()
+    client.inbox.append({"type": "error", "message": "Unbekannte Nachricht"})
+    check = ServerCheck("alt", client=client)
+    check.update()
+    assert check.ok and "ältere Version" in check.message
+    assert client.sent == [{"type": "hello"}]
+
+
+def test_server_answers_hello():
+    manager = PartyManager(seed=9)
+    player = FakePlayer()
+    manager.handle(player, {"type": "hello"})
+    assert player.last("welcome") == {"type": "welcome", "game": netplay.GAME_ID,
+                                      "version": netplay.PROTOCOL_VERSION, "parties": 0}
 
 
 def test_lobby_shows_code_then_starts_the_fight(app):

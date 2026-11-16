@@ -10,6 +10,7 @@ So sehen beide Spieler garantiert dasselbe, und niemand kann schummeln.
 Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
 
   Spiel -> Server
+    {"type": "hello"}                           "Bist du ein KI-im-Ring-Server?" (Prüfung)
     {"type": "create"}                          Party erstellen
     {"type": "join", "code": "4821"}            Party beitreten
     {"type": "press", "action": "JAB"}          Taste gedrückt
@@ -19,6 +20,8 @@ Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
     {"type": "leave"}                           Party verlassen
 
   Server -> Spiel
+    {"type": "welcome", "game": "ki-im-ring",       Antwort auf "hello"
+     "version": 1, "parties": 3}
     {"type": "party", "code": "4821", "role": 0}    Party erstellt/beigetreten
                                                     (role 0 = links, 1 = rechts)
     {"type": "start", "role": 0}                    beide da: der Kampf beginnt
@@ -35,6 +38,8 @@ from shared.engine import Engine, EventKind, GameEvent, MatchPhase
 from shared.fighter import ACTIONABLE_STATES, STATE_INFO, FighterState, FighterStats
 
 CODE_LENGTH = 4
+GAME_ID = "ki-im-ring"       # daran erkennt das Spiel einen passenden Server
+PROTOCOL_VERSION = 1         # wird erhöht, wenn sich die Nachrichten ändern
 STAT_NAMES = ("punches_thrown", "punches_landed", "damage_dealt", "damage_taken", "blocks",
               "dodges", "whiffs", "counters", "punches_dodged")
 

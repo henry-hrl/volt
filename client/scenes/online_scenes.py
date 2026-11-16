@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pygame
 
-from client import audio
-from client.multiplayer import MultiplayerClient
+from client import audio, clipboard
+from client.multiplayer import MultiplayerClient, ServerCheck
 from client.render import palette as pal
 from client.render.effects import Effects
 from client.render.hud import UI_HEIGHT, UI_WIDTH, Hud, dim, panel
@@ -46,10 +46,11 @@ def _to_menu(scene: Scene, client: MultiplayerClient | None = None) -> None:
 class MultiplayerMenuScene(Scene):
     music = "menu"
 
-    def __init__(self, app):
+    def __init__(self, app, notice: str = ""):
         super().__init__(app)
         self.menu = Menu([("PARTY ERSTELLEN", "create"), ("PARTY BEITRETEN", "join"),
                           ("SERVER ÄNDERN", "server"), ("ZURÜCK", "back")])
+        self.notice = notice      # kurze Meldung, z. B. nach erfolgreicher Server-Prüfung
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -77,46 +78,103 @@ class MultiplayerMenuScene(Scene):
         self.menu.draw(ui, font, UI_WIDTH // 2, 116, self.tick)
         font.draw(ui, f"SERVER: {config.MULTIPLAYER_SERVER}", (UI_WIDTH // 2, 222), pal.GREY,
                   align="center")
+        if self.notice and self.tick < 6 * config.TICKS_PER_SECOND:
+            font.draw(ui, self.notice, (UI_WIDTH // 2, 236), pal.GREEN, align="center")
 
 
 # ---------------------------------------------------------------------------
 class ServerAddressScene(Scene):
-    """Adresse des Mehrspieler-Servers eintippen (z. B. 192.168.1.20:8766)."""
+    """Adresse des Mehrspieler-Servers eingeben (tippen oder mit Strg+V einfügen).
+
+    Gespeichert wird erst, wenn die Prüfung bestanden ist: Das Spiel verbindet sich mit der
+    Adresse und fragt, ob dort wirklich ein KI-im-Ring-Server läuft (siehe ServerCheck).
+    """
 
     music = "menu"
     captures_keys = True          # alle Tasten gehen an diese Szene (auch M)
     ALLOWED = "abcdefghijklmnopqrstuvwxyz0123456789.-:/"
+    MAX_LENGTH = 48
 
-    def __init__(self, app):
+    def __init__(self, app, check_factory=ServerCheck):
         super().__init__(app)
         self.text = app.settings.multiplayer_server
         self.error = ""
+        self.info = ""                      # kurze Rückmeldung, z. B. "KOPIERT"
+        self.check: ServerCheck | None = None
+        self.check_ticks = 0
+        self.check_factory = check_factory  # in Tests durch eine Attrappe ersetzbar
 
+    # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
+        if self.check is not None:           # während der Prüfung geht nur Abbrechen
+            if event.key == pygame.K_ESCAPE:
+                self.check.cancel()
+                self.check, self.error = None, "PRÜFUNG ABGEBROCHEN"
+            return
+        self.info = ""
         if event.key == pygame.K_ESCAPE:
             self.next_scene = MultiplayerMenuScene(self.app)
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-            self._save()
+            self._start_check()
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
-        else:
-            char = (event.unicode or "").lower()
-            if char and char in self.ALLOWED and len(self.text) < 48:
+        elif event.key == pygame.K_DELETE:
+            self.text = ""
+        elif clipboard.is_shortcut(event, pygame.K_v):
+            self._paste()
+        elif clipboard.is_shortcut(event, pygame.K_c) or clipboard.is_shortcut(event, pygame.K_x):
+            if clipboard.set_text(self.text):
+                self.info = "IN DIE ZWISCHENABLAGE KOPIERT"
+            if event.key == pygame.K_x:
+                self.text = ""
+        elif not getattr(event, "mod", 0) & (pygame.KMOD_CTRL | pygame.KMOD_META):
+            self._type((event.unicode or "").lower())
+
+    def _type(self, chars: str) -> None:
+        for char in chars:
+            if char in self.ALLOWED and len(self.text) < self.MAX_LENGTH:
                 self.text += char
 
-    def _save(self) -> None:
+    def _paste(self) -> None:
+        """Fügt den Text aus der Zwischenablage ein (nur erlaubte Zeichen, ohne Leerzeichen)."""
+        pasted = "".join(c for c in clipboard.get_text().strip().lower() if c in self.ALLOWED)
+        if pasted:
+            self._type(pasted)
+            self.info = "EINGEFÜGT"
+        else:
+            self.info = "IN DER ZWISCHENABLAGE IST KEINE ADRESSE"
+
+    # ------------------------------------------------------------ Prüfung
+    def _start_check(self) -> None:
         if not valid_address(self.text):
             self.error = "UNGÜLTIGE ADRESSE (BEISPIEL: 192.168.1.20:8766)"
+            return
+        self.error = ""
+        self.check = self.check_factory(self.text)
+        self.check_ticks = 0
+
+    def update(self) -> None:
+        super().update()
+        if self.check is None:
+            return
+        self.check_ticks += 1
+        self.check.update()
+        if not self.check.done:
+            return
+        check, self.check = self.check, None
+        if not check.ok:
+            self.error = check.message.upper()
             return
         settings = self.app.settings
         settings.multiplayer_server = self.text
         settings.apply()
         settings.save()
         audio.play("menu_select")
-        self.next_scene = MultiplayerMenuScene(self.app)
+        self.next_scene = MultiplayerMenuScene(self.app, notice=check.message.upper())
 
+    # ----------------------------------------------------------- Zeichnen
     def draw_world(self, world: pygame.Surface) -> None:
         _arena(self, world, boxers=False)
 
@@ -124,19 +182,34 @@ class ServerAddressScene(Scene):
         font = self.app.font
         dim(ui, 150)
         font.draw(ui, "SERVER-ADRESSE", (UI_WIDTH // 2, 30), pal.YELLOW, scale=4, align="center")
-        box = pygame.Rect(60, 110, UI_WIDTH - 120, 44)
-        panel(ui, box)
-        cursor = "_" if (self.tick // 20) % 2 == 0 else " "
-        font.draw(ui, self.text + cursor, (box.left + 14, box.top + 15), pal.WHITE, scale=2)
-        font.draw(ui, "ADRESSE DES RECHNERS, AUF DEM DER MEHRSPIELER-SERVER LÄUFT.",
-                  (UI_WIDTH // 2, 176), pal.GREY, align="center")
+        box = pygame.Rect(40, 106, UI_WIDTH - 80, 44)
+        panel(ui, box, border=pal.SLATE if self.check else pal.YELLOW)
+        cursor = "_" if (self.tick // 20) % 2 == 0 and not self.check else " "
+        scale = 2 if len(self.text) < 44 else 1
+        font.draw(ui, self.text + cursor, (box.left + 12, box.top + (15 if scale == 2 else 19)),
+                  pal.WHITE, scale=scale)
+        if self.check is not None:
+            dots = "." * (1 + (self.tick // 20) % 3)
+            font.draw(ui, f"PRÜFE SERVER {dots}", (UI_WIDTH // 2, 176), pal.GREEN, scale=2,
+                      align="center")
+            if self.check_ticks > 5 * config.TICKS_PER_SECOND:
+                font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
+                          (UI_WIDTH // 2, 204), pal.GREY, align="center")
+            font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
+            return
         font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
-                  (UI_WIDTH // 2, 190), pal.GREY, align="center")
+                  (UI_WIDTH // 2, 170), pal.GREY, align="center")
         font.draw(ui, "IM INTERNET (Z. B. RENDER): MEIN-SERVER.ONRENDER.COM",
-                  (UI_WIDTH // 2, 204), pal.GREY, align="center")
+                  (UI_WIDTH // 2, 184), pal.GREY, align="center")
+        font.draw(ui, "BEIM SPEICHERN WIRD GEPRÜFT, OB DER SERVER ERREICHBAR IST.",
+                  (UI_WIDTH // 2, 198), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, 226), pal.RED, align="center")
-        font.draw(ui, "ENTER: SPEICHERN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),
+            font.draw(ui, self.error, (UI_WIDTH // 2, 224), pal.RED, align="center")
+        elif self.info:
+            font.draw(ui, self.info, (UI_WIDTH // 2, 224), pal.GREEN, align="center")
+        font.draw(ui, "STRG+V: EINFÜGEN   STRG+C: KOPIEREN   ENTF: LEEREN", (UI_WIDTH // 2, UI_HEIGHT - 40),
+                  pal.GREY, align="center")
+        font.draw(ui, "ENTER: PRÜFEN UND SPEICHERN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),
                   pal.WHITE, align="center")
 
 
@@ -162,6 +235,11 @@ class JoinCodeScene(Scene):
             if len(self.code) == netplay.CODE_LENGTH:
                 audio.play("menu_select")
                 self.next_scene = LobbyScene(self.app, code=self.code)
+        elif clipboard.is_shortcut(event, pygame.K_v):
+            digits = "".join(c for c in clipboard.get_text() if c.isdigit())
+            if digits:   # eingefügter Code ersetzt die bisherige Eingabe
+                self.code = digits[:netplay.CODE_LENGTH]
+                audio.play("menu_move")
         else:
             char = event.unicode or ""
             if char.isdigit() and len(self.code) < netplay.CODE_LENGTH:
@@ -180,8 +258,8 @@ class JoinCodeScene(Scene):
         ready = len(self.code) == netplay.CODE_LENGTH
         font.draw(ui, "ENTER: BEITRETEN" if ready else "ZIFFERN TIPPEN", (UI_WIDTH // 2, 210),
                   pal.GREEN if ready else pal.GREY, scale=2, align="center")
-        font.draw(ui, "RÜCKTASTE: LÖSCHEN   ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE,
-                  align="center")
+        font.draw(ui, "STRG+V: EINFÜGEN   RÜCKTASTE: LÖSCHEN   ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 26),
+                  pal.WHITE, align="center")
 
 
 def _draw_code_boxes(ui, font, code: str, top: int, cursor: bool = False) -> None:
@@ -214,14 +292,21 @@ class LobbyScene(Scene):
         self.status = "VERBINDE MIT DEM SERVER ..."
         self.error = ""
         self.in_party = False
+        self.copied_ticks = 0     # zeigt kurz "CODE KOPIERT!"
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame.KEYDOWN and (event.key in MENU_BACK or (
-                self.error and event.key in MENU_CONFIRM)):
+        if event.type != pygame.KEYDOWN:
+            return
+        if event.key in MENU_BACK or (self.error and event.key in MENU_CONFIRM):
             _to_menu(self, self.client)
+        elif clipboard.is_shortcut(event, pygame.K_c) and self.in_party and not self.joining:
+            if clipboard.set_text(self.code):
+                self.copied_ticks = 2 * config.TICKS_PER_SECOND
+                audio.play("menu_select")
 
     def update(self) -> None:
         super().update()
+        self.copied_ticks = max(0, self.copied_ticks - 1)
         for message in self.client.poll():
             kind = message.get("type")
             if kind == "party":
@@ -260,8 +345,11 @@ class LobbyScene(Scene):
         if self.in_party and not self.joining:
             font.draw(ui, "DEIN PARTY-CODE:", (UI_WIDTH // 2, 92), pal.WHITE, align="center")
             _draw_code_boxes(ui, font, self.code, 112)
-            font.draw(ui, "SAG DEINEM MITSPIELER DIESEN CODE.", (UI_WIDTH // 2, 192), pal.GREY,
-                      align="center")
+            if self.copied_ticks:
+                font.draw(ui, "CODE KOPIERT!", (UI_WIDTH // 2, 192), pal.GREEN, align="center")
+            else:
+                font.draw(ui, "SAG DEINEM MITSPIELER DIESEN CODE.   STRG+C: KOPIEREN",
+                          (UI_WIDTH // 2, 192), pal.GREY, align="center")
         dots = "." * (1 + (self.tick // 20) % 3)
         font.draw(ui, self.status.rstrip(". ") + " " + dots, (UI_WIDTH // 2, 216), pal.GREEN,
                   scale=2, align="center")

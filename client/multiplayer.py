@@ -96,8 +96,57 @@ class MultiplayerClient:
                 task.result()   # Fehler aus reader/writer weiterreichen
 
 
+class ServerCheck:
+    """Prüft im Hintergrund, ob unter einer Adresse ein passender Mehrspieler-Server läuft.
+
+    Ablauf: verbinden, "hello" schicken, auf "welcome" warten. update() muss regelmäßig
+    aufgerufen werden; danach stehen done, ok und message bereit.
+    """
+
+    def __init__(self, address: str, client: MultiplayerClient | None = None):
+        self.address = address
+        self.client = client or MultiplayerClient(address)
+        self.client.send({"type": "hello"})
+        self.done = False
+        self.ok = False
+        self.message = ""
+        self.parties = 0
+
+    def update(self) -> None:
+        if self.done:
+            return
+        for message in self.client.poll():
+            kind = message.get("type")
+            if kind == "welcome" and message.get("game") == netplay.GAME_ID:
+                if message.get("version") != netplay.PROTOCOL_VERSION:
+                    self._finish(False, "Server und Spiel haben verschiedene Versionen")
+                else:
+                    self.parties = int(message.get("parties", 0))
+                    self._finish(True, "Server gefunden")
+            elif kind == "error" and message.get("message") == "Unbekannte Nachricht":
+                # Ein Server von vor dieser Prüfung: Er kennt "hello" noch nicht, ist aber einer.
+                self._finish(True, "Server gefunden (ältere Version)")
+            else:
+                self._finish(False, "Das ist kein KI-im-Ring-Server")
+            return
+        if self.client.state == MultiplayerClient.FAILED:
+            self._finish(False, self.client.error or "Server nicht erreichbar")
+        elif self.client.state == MultiplayerClient.CLOSED:
+            self._finish(False, "Das ist kein KI-im-Ring-Server")
+
+    def _finish(self, ok: bool, message: str) -> None:
+        self.done, self.ok, self.message = True, ok, message
+        self.client.close()
+
+    def cancel(self) -> None:
+        self._finish(False, "Prüfung abgebrochen")
+
+
 def _describe(error: Exception) -> str:
     """Macht aus einem Netzwerkfehler einen kurzen deutschen Hinweis."""
+    from websockets.exceptions import InvalidHandshake
+    if isinstance(error, InvalidHandshake):
+        return "Dort läuft kein Mehrspieler-Server"
     if isinstance(error, ValueError):
         return f"Adresse ungültig: {error}"
     if isinstance(error, (TimeoutError, asyncio.TimeoutError)):

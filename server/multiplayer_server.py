@@ -108,7 +108,8 @@ class PartyManager:
     def handle(self, player: Player, message: dict) -> None:
         kind = message.get("type") if isinstance(message, dict) else None
         handler = {
-            "create": self._create, "join": self._join, "press": self._press,
+            "hello": self._hello, "create": self._create, "join": self._join,
+            "press": self._press,
             "release": self._release, "release_all": self._release_all,
             "rematch": self._rematch, "leave": self._leave,
         }.get(kind)
@@ -116,6 +117,11 @@ class PartyManager:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
         else:
             handler(player, message)
+
+    def _hello(self, player: Player, message: dict) -> None:
+        """Das Spiel prüft, ob hier wirklich ein passender Server läuft."""
+        player.send({"type": "welcome", "game": netplay.GAME_ID,
+                     "version": netplay.PROTOCOL_VERSION, "parties": len(self.parties)})
 
     def _new_code(self) -> str:
         while True:

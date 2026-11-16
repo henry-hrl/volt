@@ -24,8 +24,8 @@ tick    : {"type": "tick", "t": 512, "fighting": true, "can_act": true,
            "situation": {"distance": 41.0, "my_hp": 80.0, "my_stamina": 55.0,
                          "opp_hp": 64.0, "opp_stamina": 30.0, "opp_phase": "recovery",
                          "opp_attack": null},           (Schlag des Gegners, z. B. "HOOK")
-           "stats": [12.0, 20.0, 3.0, 1.0, 2.0],      (Schaden ausgeteilt/erhalten, Blocks,
-                                                        Ausweicher, Schläge ins Leere)
+           "stats": [12.0, 20.0, 3.0, 1.0, 2.0, 0.0], (Schaden ausgeteilt/erhalten, Blocks,
+                                                        Ausweicher, Schläge ins Leere, ausgewichene Schläge)
            "opp_actions": ["JAB"]}                    (neue Aktionen des Spielers)
 action  : {"type": "action", "t": 512, "action": "HOOK", "info": {...}}
            info = Gedanken der KI (Taktik, Q-Werte, Vorhersage) für die Anzeige mit F1

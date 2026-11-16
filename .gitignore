@@ -16,6 +16,9 @@ server/models/checkpoints/
 # Spielerprofile (Vorhersage-Statistik) sind persönlich und werden nicht eingecheckt:
 server/models/profiles/
 
+# Persönliche Einstellungen (Lautstärke, Tasten)
+einstellungen.json
+
 # Editor / Betriebssystem
 .vscode/
 .idea/

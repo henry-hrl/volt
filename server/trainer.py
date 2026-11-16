@@ -1,25 +1,28 @@
-"""Headless Self-Play-Training: die KI trainiert ohne Grafik, so schnell es geht.
+"""Headless Training: die KI trainiert ohne Grafik, so schnell es geht.
 
-Starten:  train.bat   (oder: python -m server.trainer --episoden 3000)
+Starten:  train.bat   (fragt nach Stufe und Art des Trainings)
+oder:     python -m server.trainer --stufe champion            (Champion neu trainieren)
+          python -m server.trainer --stufe profi --weiter      (Profi weitertrainieren)
+          python -m server.trainer --stufe alle                (alle drei nacheinander)
 
-Curriculum ("Lehrplan") – erst leichte, dann schwere Gegner:
-    1. zufall      – der Zufalls-Bot                                (8 % der Kämpfe)
-    2. aggressiv   – geht nach vorne und schlägt viel               (12 %)
-    3. defensiv    – blockt, duckt und kontert                      (12 %)
-    4. dauerfeuer  – schlägt fast immer denselben Schlag            (15 %)
-    5. reaktiv     – weicht aus und kontert wie ein geübter Mensch  (13 %)
-    6. selbst      – frühere Versionen der KI, gemischt mit allen Bots (40 %)
+Jede Schwierigkeitsstufe ist ein EIGENES Modell mit eigenem Lehrplan ("Curriculum")
+und wird mit ihrer eigenen Reaktionszeit trainiert (siehe config.TRAINING_PLANS):
 
-Unterwegs werden automatisch die Schwierigkeitsstufen gespeichert:
-    anfaenger.json – nach Phase 1 (wenig trainiert)
-    profi.json     – nach Phase 4 (mittel trainiert)
-    champion.json  – am Ende (lange trainiert)
+    anfaenger – kurz, nur gegen leichte Bots
+    profi     – mittel lang, gegen alle Bots außer dem Reaktiv-Bot
+    champion  – lang, gegen alle Bots und zum Schluss gegen frühere Versionen von sich selbst
 
-Außerdem: jede Episode eine Zeile in server/logs/training.csv, am Ende die
-Lernkurve server/logs/lernkurve.png und eine Zusammenfassung training_summary.json.
+Die Bots im Lehrplan:
+    zufall      – macht irgendwas
+    aggressiv   – geht nach vorne und schlägt viel
+    defensiv    – blockt, duckt und kontert
+    dauerfeuer  – schlägt fast immer denselben Schlag
+    ducker      – duckt sich ständig, schlägt mit dem Uppercut zurück
+    reaktiv     – weicht aus und kontert wie ein geübter Mensch
+    selbst      – Self-Play gegen eingefrorene frühere Versionen, gemischt mit allen Bots
 
-Weitertrainieren (nur den Champion, z. B. nachdem er gegen Menschen gelernt hat):
-    python -m server.trainer --weiter --episoden 1000
+Pro Stufe entstehen: server/logs/training_<stufe>.csv (eine Zeile pro Kampf),
+server/logs/lernkurve_<stufe>.png und ein Eintrag in server/logs/training_summary.json.
 """
 
 from __future__ import annotations
@@ -41,25 +44,23 @@ from ai.training import evaluate, play_match
 from shared import config
 from shared.statistics import rolling_mean
 
-CURRICULUM = (("zufall", 0.08), ("aggressiv", 0.12), ("defensiv", 0.12), ("dauerfeuer", 0.15),
-              ("reaktiv", 0.13), ("selbst", 0.40))
-SNAPSHOT_AFTER_PHASE = {"zufall": "anfaenger", "dauerfeuer": "profi"}
 EPSILON_START, EPSILON_END = 0.30, 0.05     # erst viel ausprobieren, später mehr ausnutzen
 EPSILON_START_CONTINUE = 0.15                # beim Weitertrainieren weniger Zufall
 CHECKPOINT_EVERY = 250                       # so oft wird eine Version für Self-Play eingefroren
 POOL_SIZE = 5                                # so viele frühere Versionen sind mögliche Gegner
-BOT_SHARE_IN_SELF_PLAY = 0.3                 # auch in Phase 4 manchmal gegen Bots (nichts verlernen)
+BOT_SHARE_IN_SELF_PLAY = 0.3                 # im Self-Play manchmal gegen Bots (nichts verlernen)
 PRINT_EVERY = 100
 CSV_FIELDS = ["episode", "phase", "gegner", "ergebnis", "grund", "belohnung", "ticks", "epsilon",
               "zustaende"]
+STUFEN = tuple(config.DIFFICULTIES)
 
 
-def csv_path():
-    return config.LOG_DIR / "training.csv"
+def csv_path(stufe: str):
+    return config.LOG_DIR / f"training_{stufe}.csv"
 
 
-def curve_path():
-    return config.LOG_DIR / "lernkurve.png"
+def curve_path(stufe: str):
+    return config.LOG_DIR / f"lernkurve_{stufe}.png"
 
 
 def summary_path():
@@ -72,18 +73,28 @@ class Phase:
     episodes: int
 
 
-def build_phases(total: int, continue_training: bool) -> list[Phase]:
+def plan_bots(stufe: str) -> list[str]:
+    """Alle Bots, die im Lehrplan dieser Stufe vorkommen (für das Weitertrainieren)."""
+    return [name for name, _ in config.TRAINING_PLANS[stufe]["curriculum"] if name in BOT_TYPES]
+
+
+def build_phases(stufe: str, total: int, continue_training: bool) -> list[Phase]:
+    """Teilt die Kämpfe nach dem Lehrplan der Stufe auf die Phasen auf."""
+    curriculum = config.TRAINING_PLANS[stufe]["curriculum"]
     if continue_training:
-        return [Phase("selbst", total)]
-    phases = [Phase(name, max(1, round(total * share))) for name, share in CURRICULUM]
+        has_self_play = any(name == "selbst" for name, _ in curriculum)
+        return [Phase("selbst" if has_self_play else "gemischt", total)]
+    phases = [Phase(name, max(1, round(total * share))) for name, share in curriculum]
     phases[-1].episodes = max(1, total - sum(p.episodes for p in phases[:-1]))
     return phases
 
 
 class Trainer:
-    def __init__(self, agent: QAgent, total: int, seed: int = 0,
+    def __init__(self, agent: QAgent, stufe: str, total: int, seed: int = 0,
                  epsilon_start: float = EPSILON_START):
         self.agent = agent
+        self.stufe = stufe
+        self.reaction_ticks = config.DIFFICULTIES[stufe]["reaction_ticks"]
         self.epsilon_start = epsilon_start
         self.total = total
         self.rng = random.Random(seed)
@@ -100,23 +111,28 @@ class Trainer:
         """Speichert eine Kopie der aktuellen KI als künftigen Trainingsgegner."""
         frozen = QAgent.from_dict(json.loads(json.dumps(self.agent.to_dict())))
         self.pool = (self.pool + [frozen])[-POOL_SIZE:]
-        checkpoint = config.MODEL_DIR / "checkpoints" / f"stand_{self.agent.episodes:05d}.json"
+        checkpoint = (config.MODEL_DIR / "checkpoints" / self.stufe
+                      / f"stand_{self.agent.episodes:05d}.json")
         frozen.save(checkpoint)
+
+    def _bot(self, name: str):
+        return name, BOT_TYPES[name](seed=self.rng.randrange(10**9))
 
     def opponent_for(self, phase: str):
         """Wählt den Gegner für die nächste Episode."""
-        if phase != "selbst":
-            return phase, BOT_TYPES[phase](seed=self.rng.randrange(10**9))
-        if not self.pool or self.rng.random() < BOT_SHARE_IN_SELF_PLAY:
-            name = self.rng.choice(list(BOT_TYPES))
-            return name, BOT_TYPES[name](seed=self.rng.randrange(10**9))
+        if phase in BOT_TYPES:
+            return self._bot(phase)
+        bots = plan_bots(self.stufe) or list(BOT_TYPES)
+        if phase == "gemischt" or not self.pool or self.rng.random() < BOT_SHARE_IN_SELF_PLAY:
+            return self._bot(self.rng.choice(bots))
         frozen = self.rng.choice(self.pool)
-        return f"ki_{frozen.episodes}", Brain(frozen, epsilon=0.05, reaction_ticks=10,
+        return f"ki_{frozen.episodes}", Brain(frozen, epsilon=0.05, reaction_ticks=self.reaction_ticks,
                                               learning=False, me_index=0)
 
     def run_episode(self, phase: str, writer) -> None:
         opponent_name, opponent = self.opponent_for(phase)
-        learner = Brain(self.agent, epsilon=self.epsilon(), reaction_ticks=8, learning=True)
+        learner = Brain(self.agent, epsilon=self.epsilon(), reaction_ticks=self.reaction_ticks,
+                        learning=True)
         engine = play_match(opponent, learner)
         outcome = outcome_for(engine, 1)
         self.done += 1
@@ -124,7 +140,7 @@ class Trainer:
         writer.writerow([self.agent.episodes, phase, opponent_name, outcome, engine.result_reason,
                          round(learner.match_reward, 2), engine.tick_count,
                          round(self.epsilon(), 3), len(self.agent.q)])
-        if self.agent.episodes % CHECKPOINT_EVERY == 0:
+        if phase == "selbst" and self.agent.episodes % CHECKPOINT_EVERY == 0:
             self.freeze()
         if self.done % PRINT_EVERY == 0 or self.done == self.total:
             self.print_progress(phase)
@@ -134,87 +150,100 @@ class Trainer:
         reward = sum(r for _, r in self.recent) / len(self.recent)
         elapsed = time.perf_counter() - self.started
         eta = elapsed / self.done * (self.total - self.done)
-        print(f"Episode {self.done:5d}/{self.total} | Phase {phase:<9} | "
+        print(f"Episode {self.done:5d}/{self.total} | Phase {phase:<10} | "
               f"Siegquote {wins:4.0%} | Ø Belohnung {reward:7.1f} | "
               f"Zustände {len(self.agent.q):5d} | Zufall {self.epsilon():.2f} | "
               f"noch ca. {eta / 60:4.1f} min", flush=True)
 
 
-def save_snapshot(agent: QAgent, difficulty: str) -> None:
-    """Speichert den aktuellen Stand als Schwierigkeitsstufe (mit deren Epsilon)."""
+def save_model(agent: QAgent, stufe: str) -> None:
+    """Speichert das Modell als Schwierigkeitsstufe (mit deren Epsilon)."""
     snapshot = QAgent.from_dict(agent.to_dict())
-    snapshot.epsilon = config.DIFFICULTIES[difficulty]["epsilon"]
-    snapshot.save(model_path(difficulty))
-    print(f"  >> Stufe '{difficulty}' gespeichert ({agent.episodes} Trainingskämpfe)", flush=True)
+    snapshot.epsilon = config.DIFFICULTIES[stufe]["epsilon"]
+    snapshot.save(model_path(stufe))
+    print(f"  >> Stufe '{stufe}' gespeichert ({agent.episodes} Trainingskämpfe)", flush=True)
 
 
-def train(total: int, continue_training: bool = False, seed: int = 0, plot: bool = True,
-          eval_matches: int = 50) -> dict:
-    """Führt das komplette Training aus und gibt die Zusammenfassung zurück."""
-    if continue_training and model_path("champion").exists():
-        agent = QAgent.load(model_path("champion"))
-        print(f"Champion geladen: {agent.episodes} Kämpfe, {len(agent.q)} Zustände")
+def load_summaries() -> dict:
+    try:
+        data = json.loads(summary_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if all(k in STUFEN for k in data) else {}   # altes Format wird verworfen
+
+
+def train(stufe: str, total: int | None = None, continue_training: bool = False, seed: int = 0,
+          plot: bool = True, eval_matches: int = 30) -> dict:
+    """Trainiert EINE Stufe (neu oder weiter) und gibt ihre Zusammenfassung zurück."""
+    plan = config.TRAINING_PLANS[stufe]
+    if continue_training and model_path(stufe).exists():
+        agent = QAgent.load(model_path(stufe))
+        print(f"'{stufe}' geladen: {agent.episodes} Kämpfe, {len(agent.q)} Zustände")
+        total = total or plan["continue_episodes"]
     else:
         continue_training = False
         agent = QAgent(seed=seed)
+        total = total or plan["episodes"]
     agent.rng.seed(seed)
-    trainer = Trainer(agent, total, seed,
+    trainer = Trainer(agent, stufe, total, seed,
                       EPSILON_START_CONTINUE if continue_training else EPSILON_START)
-    if continue_training:
+    phases = build_phases(stufe, total, continue_training)
+    if continue_training and phases[0].name == "selbst":
         trainer.freeze()   # die geladene Version ist der erste Self-Play-Gegner
-    phases = build_phases(total, continue_training)
 
     config.LOG_DIR.mkdir(parents=True, exist_ok=True)
-    mode = "a" if continue_training and csv_path().exists() else "w"
-    with csv_path().open(mode, newline="", encoding="utf-8") as file:
+    mode = "a" if continue_training and csv_path(stufe).exists() else "w"
+    with csv_path(stufe).open(mode, newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         if mode == "w":
             writer.writerow(CSV_FIELDS)
         for phase in phases:
-            print(f"--- Phase '{phase.name}': {phase.episodes} Kämpfe ---", flush=True)
+            print(f"--- {stufe}: Phase '{phase.name}', {phase.episodes} Kämpfe ---", flush=True)
             for _ in range(phase.episodes):
                 trainer.run_episode(phase.name, writer)
             file.flush()
-            if not continue_training and phase.name in SNAPSHOT_AFTER_PHASE:
-                save_snapshot(agent, SNAPSHOT_AFTER_PHASE[phase.name])
-    save_snapshot(agent, "champion")
+    save_model(agent, stufe)
 
     print("Prüfe die fertige KI (ohne Zufall, ohne Lernen) ...", flush=True)
-    evaluation = {bot: evaluate(agent, bot, episodes=eval_matches) for bot in BOT_TYPES}
+    evaluation = {bot: evaluate(agent, bot, episodes=eval_matches,
+                                reaction_ticks=trainer.reaction_ticks) for bot in BOT_TYPES}
     summary = {
         "datum": datetime.datetime.now().isoformat(timespec="seconds"),
         "trainingskaempfe": agent.episodes,
         "neu_in_diesem_lauf": total,
         "dauer_sekunden": round(time.perf_counter() - trainer.started),
         "zustaende": len(agent.q),
+        "reaktionszeit": trainer.reaction_ticks,
         "siegquote_gegen_bots": evaluation,
         "phasen": [{"name": p.name, "kaempfe": p.episodes} for p in phases],
     }
-    summary_path().write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    summaries = load_summaries()
+    summaries[stufe] = summary
+    summary_path().write_text(json.dumps(summaries, indent=2, ensure_ascii=False), encoding="utf-8")
     for bot, rate in evaluation.items():
         print(f"  Siegquote gegen {bot:<10} {rate:4.0%}")
     if plot:
-        plot_learning_curve()
-        print(f"Lernkurve gespeichert: {curve_path()}")
+        plot_learning_curve(stufe)
+        print(f"Lernkurve gespeichert: {curve_path(stufe)}")
     return summary
 
 
 # ---------------------------------------------------------------------------
 # Lernkurve
 # ---------------------------------------------------------------------------
-def read_log() -> list[dict]:
-    with csv_path().open(encoding="utf-8") as file:
+def read_log(stufe: str) -> list[dict]:
+    with csv_path(stufe).open(encoding="utf-8") as file:
         return list(csv.DictReader(file))
 
 
-def plot_learning_curve(window: int = 100) -> None:
+def plot_learning_curve(stufe: str, window: int = 100) -> None:
     """Zeichnet Siegquote und Belohnung über die Trainingskämpfe (zwei Diagramme, eine x-Achse)."""
     import matplotlib
     matplotlib.use("Agg")  # ohne Fenster zeichnen
     import matplotlib.pyplot as plt
     from client.render import palette as pal
 
-    rows = read_log()
+    rows = read_log(stufe)
     if not rows:
         return
     episodes = [int(r["episode"]) for r in rows]
@@ -236,11 +265,13 @@ def plot_learning_curve(window: int = 100) -> None:
         for side in ("left", "bottom"):
             ax.spines[side].set_color(color(pal.SLATE))
 
-    ax_win.plot(episodes, [w * 100 for w in rolling_mean(wins, window)], color=color(pal.YELLOW), linewidth=2)
+    label = config.DIFFICULTIES[stufe]["label"]
+    ax_win.plot(episodes, [w * 100 for w in rolling_mean(wins, window)], color=color(pal.YELLOW),
+                linewidth=2)
     ax_win.set_ylim(0, 114)          # oben Platz für die Phasen-Namen
     ax_win.set_yticks([0, 20, 40, 60, 80, 100])
-    ax_win.set_title(f"Siegquote in % (Durchschnitt der letzten {window} Kämpfe)", color=ink,
-                     fontsize=11, loc="left")
+    ax_win.set_title(f"{label}: Siegquote in % (Durchschnitt der letzten {window} Kämpfe)",
+                     color=ink, fontsize=11, loc="left")
 
     ax_reward.scatter(episodes, rewards, s=2, color=color(pal.SLATE), linewidths=0)
     ax_reward.plot(episodes, rolling_mean(rewards, window), color=color(pal.GREEN), linewidth=2)
@@ -248,7 +279,7 @@ def plot_learning_curve(window: int = 100) -> None:
                         color=ink, fontsize=11, loc="left")
     ax_reward.set_xlabel("Trainingskämpfe", color=muted)
 
-    # Phasengrenzen des Curriculums markieren
+    # Phasengrenzen des Lehrplans markieren
     previous = None
     for episode, row in zip(episodes, rows):
         if row["phase"] != previous:
@@ -257,7 +288,7 @@ def plot_learning_curve(window: int = 100) -> None:
             ax_win.text(episode, 104, f" {row['phase']}", color=muted, fontsize=8, va="bottom")
             previous = row["phase"]
     fig.tight_layout()
-    fig.savefig(curve_path(), facecolor=surface)
+    fig.savefig(curve_path(stufe), facecolor=surface)
     plt.close(fig)
 
 
@@ -265,15 +296,21 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Training der Boxer-KI ohne Grafik")
-    parser.add_argument("--episoden", type=int, default=4000, help="Anzahl Trainingskämpfe")
+    parser.add_argument("--stufe", default="alle", choices=list(STUFEN) + ["alle"],
+                        help="Welche Stufe trainiert wird (Standard: alle nacheinander)")
+    parser.add_argument("--episoden", type=int, default=None,
+                        help="Anzahl Trainingskämpfe (Standard: laut Lehrplan der Stufe)")
     parser.add_argument("--weiter", action="store_true",
-                        help="Champion weitertrainieren statt alle Stufen neu zu trainieren")
+                        help="vorhandenes Modell weitertrainieren statt neu anzufangen")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    print("=" * 70)
-    print(f"  {config.GAME_TITLE} - Training ({'Champion weiter' if args.weiter else 'alle Stufen neu'})")
-    print("=" * 70)
-    train(args.episoden, continue_training=args.weiter, seed=args.seed)
+    stufen = STUFEN if args.stufe == "alle" else (args.stufe,)
+    for stufe in stufen:
+        print("=" * 70)
+        art = "weitertrainieren" if args.weiter else "neu trainieren"
+        print(f"  {config.GAME_TITLE} - {config.DIFFICULTIES[stufe]['label']} {art}")
+        print("=" * 70)
+        train(stufe, args.episoden, continue_training=args.weiter, seed=args.seed)
     print("Fertig! Die neuen Modelle werden beim nächsten Kampf benutzt.")
 
 

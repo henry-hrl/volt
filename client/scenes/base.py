@@ -40,6 +40,9 @@ class Scene:
     def draw_ui(self, ui: pygame.Surface) -> None:
         """Zeichnet Texte/HUD auf die 640x360-Ebene (wird 2-fach hochskaliert)."""
 
+    def draw_screen(self, screen: pygame.Surface) -> None:
+        """Zeichnet direkt auf das große Fenster (nach dem Hochskalieren). Standard: nichts."""
+
     def world_offset(self) -> tuple[int, int]:
         """Verschiebung der Spielwelt, z. B. fürs Bildschirm-Wackeln."""
         return 0, 0

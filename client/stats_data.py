@@ -1,7 +1,7 @@
 """Liest die Daten für den Statistik-Bildschirm aus den Dateien des KI-Servers.
 
-  server/logs/training.csv          – eine Zeile pro Trainingskampf (vom Trainer)
-  server/logs/training_summary.json – Siegquoten der fertigen KI gegen die Bots
+  server/logs/training_<stufe>.csv  – eine Zeile pro Trainingskampf (vom Trainer)
+  server/logs/training_summary.json – Siegquoten jeder Stufe gegen die Bots
   server/logs/live_kaempfe.csv      – eine Zeile pro Kampf gegen einen Menschen (vom Server)
   server/models/<stufe>.json        – die Q-Tabellen (Anzahl Kämpfe und Zustände)
   server/models/profiles/*.json     – Vorhersage-Statistik des Spielers
@@ -33,9 +33,9 @@ class TrainingLog:
         return not self.episodes
 
 
-def load_training_log() -> TrainingLog:
+def load_training_log(stufe: str = "champion") -> TrainingLog:
     log = TrainingLog()
-    path = config.LOG_DIR / "training.csv"
+    path = config.LOG_DIR / f"training_{stufe}.csv"
     if not path.exists():
         return log
     with path.open(encoding="utf-8") as file:
@@ -52,12 +52,15 @@ def load_training_log() -> TrainingLog:
     return log
 
 
-def load_summary() -> dict:
+def load_summary(stufe: str = "champion") -> dict:
+    """Zusammenfassung des letzten Trainings einer Stufe (leer, wenn es keins gibt)."""
     path = config.LOG_DIR / "training_summary.json"
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    entry = data.get(stufe, {})
+    return entry if isinstance(entry, dict) else {}
 
 
 @dataclass

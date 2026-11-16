@@ -90,7 +90,11 @@ WINDOW_SCALE = 4           # 320x180 * 4 = 1280x720
 UI_SCALE = 2               # Texte/HUD liegen auf einer 640x360-Ebene (doppelt so fein)
 GAME_TITLE = "KI im Ring"
 INPUT_BUFFER_TICKS = 8     # So lange "merkt" sich das Spiel einen zu früh gedrückten Schlag
-FSM_VIEW_AT_START = True   # Automaten-Ansicht (F1) zu Beginn jedes Kampfes eingeblendet?
+DEBUG_AT_START = False     # DEBUG-Ansicht (F1) zu Beginn jedes Kampfes eingeblendet?
+# Größe der DEBUG-Ansicht: Bildschirmpixel pro Pixel der UI-Ebene ("gross" = wie das HUD)
+DEBUG_SIZES = {"klein": 1.0, "mittel": 1.5, "gross": 2.0}
+DEBUG_SIZE = "mittel"
+SETTINGS_FILE = Path(__file__).resolve().parent.parent / "einstellungen.json"  # eigene Einstellungen
 
 PLAYER_NAME = "Du"
 AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)
@@ -101,12 +105,28 @@ AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)
 #   reaction_ticks = Reaktionszeit: die KI "sieht" den Kampf so viele Ticks verspätet
 #   learn_live     = lernt die KI während des Kampfes gegen dich weiter?
 DIFFICULTIES = {
-    "anfaenger": {"label": "Anfänger", "epsilon": 0.30, "reaction_ticks": 18, "learn_live": False,
+    "anfaenger": {"label": "Anfänger", "epsilon": 0.30, "reaction_ticks": 24, "learn_live": False,
                   "description": "Wenig trainiert, macht viele Fehler."},
-    "profi": {"label": "Profi", "epsilon": 0.10, "reaction_ticks": 12, "learn_live": False,
+    "profi": {"label": "Profi", "epsilon": 0.10, "reaction_ticks": 18, "learn_live": False,
               "description": "Mittel trainiert, reagiert schneller."},
-    "champion": {"label": "Champion", "epsilon": 0.03, "reaction_ticks": 10, "learn_live": True,
+    "champion": {"label": "Champion", "epsilon": 0.03, "reaction_ticks": 14, "learn_live": True,
                  "description": "Lange trainiert, lernt während des Kampfes weiter."},
+}
+
+# Trainingspläne: Jede Stufe wird EINZELN trainiert (train.bat oder server/trainer.py).
+#   episodes          = Kämpfe beim Neu-Trainieren
+#   continue_episodes = Kämpfe beim Weitertrainieren
+#   curriculum        = (Gegner, Anteil der Kämpfe) in dieser Reihenfolge; "selbst" = Self-Play
+TRAINING_PLANS = {
+    "anfaenger": {"episodes": 500, "continue_episodes": 300,
+                  "curriculum": (("zufall", 0.5), ("aggressiv", 0.5))},
+    "profi": {"episodes": 2000, "continue_episodes": 800,
+              "curriculum": (("zufall", 0.10), ("aggressiv", 0.20), ("defensiv", 0.20),
+                             ("dauerfeuer", 0.25), ("ducker", 0.25))},
+    "champion": {"episodes": 5000, "continue_episodes": 1500,
+                 "curriculum": (("zufall", 0.05), ("aggressiv", 0.10), ("defensiv", 0.10),
+                                ("dauerfeuer", 0.12), ("ducker", 0.12), ("reaktiv", 0.11),
+                                ("selbst", 0.40))},
 }
 
 # ---------------------------------------------------------------------------
@@ -126,7 +146,7 @@ CONTROLS = {
     "UPPERCUT": "l",
     "DUCK": "s",
     "BLOCK": "space",
-    "FSM_VIEW": "f1",
+    "DEBUG": "f1",
     "PAUSE": "escape",
     "MUTE": "m",
 }
@@ -160,6 +180,7 @@ DISTANCE_MID = 48          # bis hier: "mittel" (nur der Jab trifft), darüber "
 LEVEL_HIGH = 0.66          # Anteil von HP/Ausdauer: darüber "hoch"
 LEVEL_LOW = 0.33           # darunter "niedrig", dazwischen "mittel"
 
+AI_REACTION_JITTER = 3     # Reaktionszeit schwankt um bis zu +-3 Ticks (wie bei Menschen)
 AI_DECISION_TICKS = 4      # Die KI entscheidet regelmäßig alle 4 Ticks neu ...
 # ... und zusätzlich sofort ("Reflex"), sobald sie sieht, dass der Gegner die Phase wechselt
 # (z. B. ausholt). Wegen der Reaktionszeit sieht sie das aber erst verspätet.
@@ -187,6 +208,7 @@ REWARD = {
     "block": 1.0,           # pro geblocktem Schlag
     "dodge": 2.0,           # pro ausgewichenem Schlag
     "whiff": -1.5,          # pro Schlag ins Leere (verschwendete Ausdauer)
+    "punch_dodged": -1.5,   # pro eigenem Schlag, unter dem der Gegner weggeduckt ist
     "win_ko": 30.0,
     "lose_ko": -30.0,
     "win_points": 10.0,

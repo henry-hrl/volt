@@ -8,7 +8,7 @@ import pytest
 from client.app import App
 from client.scenes.base import Menu
 from client.scenes.fight_scene import FightScene
-from client.scenes.menus import ControlsScene, DifficultyScene, TitleScene
+from client.scenes.menus import DifficultyScene, TitleScene
 from client.scenes.stats_scene import StatsScene
 from client.scenes.result_scene import ResultScene
 from shared import config
@@ -60,7 +60,7 @@ def test_title_to_difficulty_to_fight(app):
     render(fight, ticks=120)
 
 
-@pytest.mark.parametrize("scene_class", [ControlsScene, StatsScene])
+@pytest.mark.parametrize("scene_class", [StatsScene])
 def test_info_scenes_render_and_return(app, scene_class):
     scene = scene_class(app)
     render(scene)
@@ -121,3 +121,11 @@ def test_champion_saves_what_it_learned(app):
     assert fight.match_finished and fight.ai.brain.agent.episodes == 1
     assert model_path("champion").exists()
     assert profile_path().exists()
+
+
+def test_title_menu_has_no_separate_controls_entry(app):
+    title = TitleScene(app)
+    labels = [label for label, _ in title.menu.items]
+    assert "STEUERUNG" not in labels and "EINSTELLUNGEN" in labels
+    from client.scenes.settings_scene import SettingsScene
+    assert "STEUERUNG" in SettingsScene.LABELS.values()   # Steuerung steckt in den Einstellungen

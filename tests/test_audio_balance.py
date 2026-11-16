@@ -72,12 +72,13 @@ def test_play_without_audio_does_nothing():
 
 # --------------------------------------------------------------------- Reflex
 def tick(phase: Phase) -> TickInput:
-    return TickInput(True, True, Situation(40, 100, 100, 100, 100, phase), (0, 0, 0, 0, 0))
+    return TickInput(True, True, Situation(40, 100, 100, 100, 100, phase), (0, 0, 0, 0, 0, 0))
 
 
 def test_brain_reacts_when_opponent_starts_a_punch():
     brain = Brain(QAgent(seed=1), reaction_ticks=3)
-    for _ in range(3):
+    brain.delay = 3                           # ohne zufällige Schwankung (für den Test)
+    for _ in range(3 + config.AI_REACTION_JITTER):
         brain.step(tick(Phase.IDLE))
     brain.ticks_until_decision = 100          # regulärer Entscheidungstakt weit weg
     decisions = brain.decisions

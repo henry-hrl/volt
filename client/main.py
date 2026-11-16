@@ -26,7 +26,7 @@ from client.render import palette as pal
 from shared import config
 
 MAX_TICKS_PER_FRAME = 5  # Schutz, falls der PC lange hängt: nicht unendlich nachholen
-START_SCENES = ("title", "fight", "controls", "stats")
+START_SCENES = ("title", "fight", "stats", "settings")
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -67,11 +67,12 @@ def create_window() -> pygame.Surface:
 
 def first_scene(app: App, args: argparse.Namespace):
     from client.scenes.fight_scene import FightScene, make_smoke_scene
-    from client.scenes.menus import ControlsScene, TitleScene
+    from client.scenes.menus import TitleScene
+    from client.scenes.settings_scene import SettingsScene
     from client.scenes.stats_scene import StatsScene
     if args.smoke:
         return make_smoke_scene(app)
-    return {"title": TitleScene, "fight": FightScene, "controls": ControlsScene,
+    return {"title": TitleScene, "fight": FightScene, "settings": SettingsScene,
             "stats": StatsScene}[args.scene](app)
 
 
@@ -108,6 +109,8 @@ def run(argv: list[str] | None = None) -> int:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif getattr(scene, "captures_keys", False):
+                scene.handle_event(event)   # z. B. Tastenbelegung: jede Taste geht an die Szene
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
                 pygame.display.toggle_fullscreen()
             elif event.type == pygame.KEYDOWN and event.key == pygame.key.key_code(config.CONTROLS["MUTE"]):
@@ -135,6 +138,7 @@ def run(argv: list[str] | None = None) -> int:
         scene.draw_world(world)
         scene.draw_ui(ui)
         compose(screen, world, ui, scene.world_offset())
+        scene.draw_screen(screen)   # Extras in voller Auflösung (z. B. die DEBUG-Ansicht)
         pygame.display.flip()
 
         if scene.next_scene is not None:   # Szenenwechsel durch Tastendruck

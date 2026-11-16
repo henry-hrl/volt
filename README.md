@@ -41,7 +41,7 @@ automatisch im Spiel weiter – dann steht dort orange **„KI: OFFLINE“**.
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
-- `--scene title|fight|controls|stats` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
+- `--scene title|fight|stats|settings` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
 - `--difficulty anfaenger|profi|champion` – Schwierigkeitsstufe beim Direktstart
 - `--offline` – KI-Server nicht benutzen
 - `--smoke` – Bot gegen KI, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
@@ -59,7 +59,7 @@ Ablauf: Titel → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 
 | L | Uppercut (langsam, viel Schaden, trifft geduckte Gegner doppelt) |
 | S (halten) | Ducken (weicht Jab und Haken aus) |
 | Leertaste (halten) | Blocken (wenig Schaden, kostet Ausdauer) |
-| F1 | Automaten-Ansicht ein/aus (siehe unten) |
+| F1 | DEBUG-Ansicht ein/aus (siehe unten) |
 | F11 | Vollbild |
 | Esc | Pause-Menü (Weiter / Aufgeben / Beenden) |
 | M | Ton an/aus |
@@ -104,9 +104,10 @@ client/   das Spiel mit Fenster (pygame-ce)
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
   input_handler.py Tasten -> Aktionen (mit Eingabe-Puffer)
   net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
-  fsm_view.py      Automaten-Ansicht (F1)
+  fsm_view.py      DEBUG-Ansicht (F1)
+  settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
-  scenes/          Bildschirme: Titel, Gegnerwahl, Steuerung, KI-Statistik, Kampf, Ergebnis
+  scenes/          Bildschirme: Titel, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)
@@ -125,14 +126,16 @@ docs/     Erklär-Doku für die Präsentation (Meilenstein 7)
 
 Volt entscheidet alle 4 Ticks neu, wenn sein Boxer handlungsfähig ist, und zusätzlich sofort
 („Reflex“), sobald er sieht, dass du die Phase wechselst – zum Beispiel ausholst. Er sieht den Kampf
-aber mit einer **Reaktionszeit** (10–18 Ticks, je nach Stufe), damit er fair bleibt: Auf einen
-schnellen Jab kann er nicht rechtzeitig reagieren, er muss ihn vorhersagen.
+aber mit einer menschlichen **Reaktionszeit** (0,23–0,4 s je nach Stufe, mit zufälliger Schwankung
+von ±3 Ticks), damit er fair bleibt: Auf einen schnellen Jab kann er nicht rechtzeitig reagieren,
+er muss ihn vorhersagen.
 
 1. **Taktischer Automat** (`ai/tactical_fsm.py`): Aus der Situation werden Signale berechnet
    (z. B. `AUSDAUER_NIEDRIG`, `LUECKE`, `RUECKSTAND`). Eine Übergangstabelle bestimmt daraus die Taktik:
    AGGRESSIV, DEFENSIV, KONTER oder ERHOLEN. Jede Taktik erlaubt nur bestimmte Aktionen, und ein
    **Reichweiten-Filter** streicht Schläge, die dich gar nicht erreichen können. Stehst du weit weg,
-   bleibt einem aggressiven Volt nur „Vor“: Er kommt zu dir.
+   bleibt einem aggressiven Volt nur „Vor“: Er kommt zu dir. Duckst du dich, sind Jab und Haken
+   gesperrt (sie gingen über dich hinweg) – dann bleibt nur der Uppercut, notfalls geht Volt dafür näher ran.
 2. **Vorhersage** (`ai/predictor.py`): Volt zählt, welche Aktion du nach deinen letzten 1–2 Aktionen
    machst (Markov-Kette), und schätzt so deine nächste Aktion.
 3. **Beobachtung** (`shared/observation.py`): Der Zustand für die Q-Tabelle besteht aus Abstand,
@@ -146,16 +149,16 @@ schnellen Jab kann er nicht rechtzeitig reagieren, er muss ihn vorhersagen.
 
 | Stufe | Zufall (ε) | Reaktionszeit | Lernt im Kampf weiter |
 |---|---|---|---|
-| Anfänger | 30 % | 18 Ticks (0,30 s) | nein |
-| Profi | 10 % | 12 Ticks (0,20 s) | nein |
-| Champion | 3 % | 10 Ticks (0,17 s) | ja, speichert nach jedem Kampf |
+| Anfänger | 30 % | 24 Ticks (0,40 s) | nein |
+| Profi | 10 % | 18 Ticks (0,30 s) | nein |
+| Champion | 3 % | 14 Ticks (0,23 s) | ja, speichert nach jedem Kampf |
 
 Die Vorhersage (was du als Nächstes machst) lernt bei **allen** Stufen mit und wird pro
 Spielerprofil gespeichert.
 
-## Automaten-Ansicht (F1)
+## DEBUG-Ansicht (F1)
 
-Während des Kampfes zeigt **F1** live, wie die KI arbeitet:
+Während des Kampfes zeigt **F1** live, wie die KI arbeitet (standardmäßig aus):
 
 - **Links – taktischer Automat (Ebene 2):** die vier Zustände AGGRESSIV, DEFENSIV, KONTER und ERHOLEN
   als Graph. Der aktive Zustand leuchtet, jeder Pfeil ist ein Übergang aus der Übergangstabelle,
@@ -167,35 +170,54 @@ Während des Kampfes zeigt **F1** live, wie die KI arbeitet:
 - **Unten – Kämpfer-Automat (Ebene 1) beider Boxer:** aktueller Zustand mit Timer und die aktive
   Phase (Ruhe, Laufen, Start, Aktiv, Erholung, Block, Ducken, Stun, K.O.).
 
-Ob die Ansicht beim Kampfstart an ist, steht in `shared/config.py` (`FSM_VIEW_AT_START`).
-Code: `client/fsm_view.py`.
+Ob die Ansicht beim Kampfstart an ist und wie groß sie ist (klein/mittel/groß), stellst du unter
+**Einstellungen** ein. Code: `client/fsm_view.py`.
+
+## Einstellungen (Menü)
+
+- **Effekte / Musik:** Lautstärke in 10-%-Schritten (A/D).
+- **DEBUG beim Start:** DEBUG-Ansicht zu Beginn jedes Kampfes an oder aus (Standard: aus).
+- **DEBUG-Größe:** klein, mittel oder groß.
+- **Steuerung:** zeigt alle Tasten. Zum Ändern: Zeile wählen, Enter, neue Taste drücken. Ist sie schon vergeben,
+  tauschen die beiden Steuerungen ihre Tasten. F11 bleibt immer Vollbild.
+- **Standard:** alles zurück auf die Werte aus `shared/config.py`.
+
+Alles wird sofort in `einstellungen.json` im Projektordner gespeichert (nicht im Git).
 
 ## KI-Statistik (Menü)
 
-Der Menüpunkt **KI-STATISTIK** zeigt die Lernkurve aus `server/logs/training.csv` als zwei
-Diagramme (Siegquote und Belohnung, gleitender Durchschnitt über 100 Kämpfe, Trainingsphasen
-markiert) und daneben: Trainingskämpfe pro Stufe, Größe der Q-Tabelle, Siegquoten des Champions
-gegen die Bots, Kämpfe gegen Menschen und deine Lieblingsaktion laut Vorhersage.
+Der Menüpunkt **KI-STATISTIK** zeigt die Lernkurve einer Stufe (mit A/D wechseln) aus
+`server/logs/training_<stufe>.csv` als zwei Diagramme (Siegquote und Belohnung, gleitender
+Durchschnitt über 100 Kämpfe, Trainingsphasen markiert) und daneben: Trainingskämpfe pro Stufe,
+Größe der Q-Tabelle, Siegquoten der Stufe gegen die Bots, Kämpfe gegen Menschen und deine
+Lieblingsaktion laut Vorhersage.
 
 ## Training (`train.bat`)
 
-Das Training läuft ohne Fenster und so schnell der PC kann (ein Kampf dauert etwa 0,1–0,2 s).
-`train.bat` fragt, was trainiert werden soll:
+Jede Stufe ist ein **eigenes Modell** und wird **einzeln** trainiert – mit eigenem Lehrplan und
+mit ihrer eigenen Reaktionszeit. Das Training läuft ohne Fenster, so schnell der PC kann.
+`train.bat` fragt zuerst nach der Stufe, dann nach der Art:
 
-1. **Alle Stufen neu** (4000 Kämpfe, ca. 20 Minuten) – Curriculum ("Lehrplan"):
-   Zufall (8 %) → Aggressiv (12 %) → Defensiv (12 %) → **Dauerfeuer** (15 %, schlägt fast immer
-   denselben Schlag) → **Reaktiv** (13 %, weicht aus und kontert wie ein geübter Mensch) →
-   **Self-Play** gegen frühere Versionen von Volt, gemischt mit allen Bots (40 %).
-   Unterwegs werden die Stufen gespeichert: **Anfänger** nach Phase 1, **Profi** nach Phase 4,
-   **Champion** am Ende.
-2. **Champion weiter** (1000 Kämpfe) – baut auf dem aktuellen Champion auf, auch auf dem, was er
-   live gegen dich gelernt hat.
+| Stufe | Kämpfe (neu / weiter) | Lehrplan (Curriculum) |
+|---|---|---|
+| Anfänger | 500 / 300 | Zufall → Aggressiv |
+| Profi | 2000 / 800 | Zufall → Aggressiv → Defensiv → Dauerfeuer → Ducker |
+| Champion | 5000 / 1500 | Zufall → Aggressiv → Defensiv → Dauerfeuer → Ducker → Reaktiv → **Self-Play** |
+
+- **Neu anfangen** überschreibt nur das Modell der gewählten Stufe.
+- **Weitertrainieren** baut auf dem vorhandenen Modell auf (beim Champion auch auf dem, was er live
+  gegen dich gelernt hat): gemischt gegen alle Bots seines Lehrplans, beim Champion Self-Play.
+- **Alle drei** trainiert Anfänger, Profi und Champion nacheinander (ca. 25 Minuten).
+
+Die Bots: *Zufall* (macht irgendwas), *Aggressiv* (geht nach vorne), *Defensiv* (blockt, duckt,
+kontert), *Dauerfeuer* (schlägt fast immer denselben Schlag), *Ducker* (duckt sich ständig, kontert
+mit dem Uppercut), *Reaktiv* (weicht aus und kontert wie ein geübter Mensch, mit 0,2 s Reaktionszeit).
 
 Die Konsole zeigt alle 100 Kämpfe Siegquote, durchschnittliche Belohnung und Größe der Q-Tabelle.
-Danach liegen in `server/logs/`: `training.csv` (eine Zeile pro Kampf), `lernkurve.png`
-(Siegquote und Belohnung über die Zeit) und `training_summary.json` (Siegquoten der fertigen KI).
+Danach liegen in `server/logs/`: `training_<stufe>.csv` (eine Zeile pro Kampf),
+`lernkurve_<stufe>.png` und `training_summary.json` (Siegquoten jeder Stufe gegen alle Bots).
 
-Eigene Länge: `train.bat --episoden 5000` oder `train.bat --weiter --episoden 2000`.
+Direkt in der Konsole: `train.bat --stufe profi`, `train.bat --stufe champion --weiter --episoden 3000`.
 
 ## Sound
 

@@ -191,6 +191,11 @@ class Audio:
             self.music_channel.set_volume(config.MUSIC_VOLUME)
             self.music_channel.play(self.music, loops=-1, fade_ms=300)
 
+    def apply_volume(self) -> None:
+        """Neue Musik-Lautstärke sofort übernehmen (Effekte lesen sie bei jedem Abspielen)."""
+        if self.enabled and self.music_channel is not None:
+            self.music_channel.set_volume(config.MUSIC_VOLUME)
+
     def toggle_mute(self) -> bool:
         self.muted = not self.muted
         if self.enabled:

@@ -25,7 +25,7 @@ from tests.conftest import make_engine, press, run
 # ---------------------------------------------------------------- Protokoll
 def sample_tick(fighting=True) -> TickInput:
     situation = Situation(41.5, 80.0, 55.0, 64.0, 30.0, Phase.ACTIVE, Action.HOOK) if fighting else None
-    return TickInput(fighting, True, situation, (12.0, 20.0, 3.0, 1.0, 2.0), (Action.JAB,))
+    return TickInput(fighting, True, situation, (12.0, 20.0, 3.0, 1.0, 2.0, 0.0), (Action.JAB,))
 
 
 def test_tick_message_roundtrip():
@@ -62,7 +62,7 @@ def test_session_plays_and_learns_live():
         engine.step(Action.NONE, Action(reply["action"]))
     assert all(r["type"] == "action" for r in replies)
     assert replies[-1]["info"]["tactic"] in ("AGGRESSIV", "DEFENSIV", "KONTER", "ERHOLEN")
-    saved = session.handle(protocol.end_message("niederlage", "KO", (0, 30, 0, 0, 1)))
+    saved = session.handle(protocol.end_message("niederlage", "KO", (0, 30, 0, 0, 1, 0)))
     assert saved == {"type": "saved", "episodes": 1, "learned": True}
     assert model_path("champion").exists()                         # Q-Tabelle gespeichert
     assert (config.PROFILE_DIR / "testprofil.json").exists()       # Vorhersage gespeichert
@@ -75,7 +75,7 @@ def test_session_without_live_learning_keeps_model():
     before = model_path("profi").read_text(encoding="utf-8")
     session = Session()
     session.handle(protocol.hello("profi", "x"))
-    session.handle(protocol.end_message("sieg", "KO", (30, 0, 0, 0, 0)))
+    session.handle(protocol.end_message("sieg", "KO", (30, 0, 0, 0, 0, 0)))
     assert model_path("profi").read_text(encoding="utf-8") == before
 
 
@@ -150,24 +150,34 @@ def test_switches_offline_when_server_stops_answering(running_server, monkeypatc
 
 # ------------------------------------------------------------------- Trainer
 def test_curriculum_phases_add_up():
-    phases = trainer.build_phases(1000, continue_training=False)
-    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "dauerfeuer", "reaktiv",
-                                        "selbst"]
+    phases = trainer.build_phases("champion", 1000, continue_training=False)
+    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "dauerfeuer", "ducker",
+                                        "reaktiv", "selbst"]
     assert sum(p.episodes for p in phases) == 1000
-    assert [p.name for p in trainer.build_phases(50, True)] == ["selbst"]
+    assert [p.name for p in trainer.build_phases("champion", 50, True)] == ["selbst"]
+    assert [p.name for p in trainer.build_phases("anfaenger", 50, True)] == ["gemischt"]
+    assert trainer.plan_bots("anfaenger") == ["zufall", "aggressiv"]
 
 
-def test_short_training_writes_models_log_and_curve(monkeypatch):
+def test_each_difficulty_is_trained_on_its_own(monkeypatch):
+    monkeypatch.setattr(trainer, "PRINT_EVERY", 10)
+    summary = trainer.train("anfaenger", 6, eval_matches=1)
+    assert model_path("anfaenger").exists()
+    assert not model_path("champion").exists()          # andere Stufen bleiben unberührt
+    assert json.loads(model_path("anfaenger").read_text(encoding="utf-8"))["epsilon"] == 0.30
+    assert summary["reaktionszeit"] == config.DIFFICULTIES["anfaenger"]["reaction_ticks"]
+    assert len(trainer.read_log("anfaenger")) == 6
+    assert trainer.curve_path("anfaenger").exists()
+    trainer.train("anfaenger", 3, continue_training=True, eval_matches=1, plot=False)
+    assert QAgent.load(model_path("anfaenger")).episodes == 9
+    assert len(trainer.read_log("anfaenger")) == 9      # Weitertrainieren hängt an
+
+
+def test_champion_training_uses_self_play(monkeypatch):
     monkeypatch.setattr(trainer, "CHECKPOINT_EVERY", 4)
     monkeypatch.setattr(trainer, "PRINT_EVERY", 10)
-    summary = trainer.train(12, eval_matches=1)
-    for difficulty in config.DIFFICULTIES:
-        assert model_path(difficulty).exists()
-    assert json.loads(model_path("anfaenger").read_text(encoding="utf-8"))["epsilon"] == 0.30
-    rows = trainer.read_log()
-    assert len(rows) == 12 and rows[-1]["phase"] == "selbst"
-    assert trainer.curve_path().exists() and summary["trainingskaempfe"] == 12
-    # Weitertrainieren hängt an das Protokoll an und erhöht die Kampfzahl
-    trainer.train(4, continue_training=True, eval_matches=1, plot=False)
-    assert len(trainer.read_log()) == 16
-    assert QAgent.load(model_path("champion")).episodes == 16
+    trainer.train("champion", 16, eval_matches=1, plot=False)
+    rows = trainer.read_log("champion")
+    assert len(rows) == 16 and rows[-1]["phase"] == "selbst"
+    summaries = json.loads(trainer.summary_path().read_text(encoding="utf-8"))
+    assert "champion" in summaries

@@ -212,6 +212,7 @@ class Engine:
         # Ducken weicht Jab und Haken komplett aus.
         if defender_phase is Phase.DUCK and attack in (Action.JAB, Action.HOOK):
             defender.stats.dodges += 1
+            attacker.stats.punches_dodged += 1
             events.append(GameEvent(EventKind.DODGE, attacker.index, defender.index, attack))
             return
 

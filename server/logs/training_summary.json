@@ -1,40 +1,84 @@
 {
-  "datum": "2026-11-10T09:16:04",
-  "trainingskaempfe": 4000,
-  "neu_in_diesem_lauf": 4000,
-  "dauer_sekunden": 209,
-  "zustaende": 1193,
-  "siegquote_gegen_bots": {
-    "zufall": 1.0,
-    "aggressiv": 1.0,
-    "defensiv": 1.0,
-    "dauerfeuer": 0.94,
-    "reaktiv": 1.0
+  "anfaenger": {
+    "datum": "2026-11-10T10:26:07",
+    "trainingskaempfe": 800,
+    "neu_in_diesem_lauf": 300,
+    "dauer_sekunden": 81,
+    "zustaende": 1329,
+    "reaktionszeit": 24,
+    "siegquote_gegen_bots": {
+      "zufall": 1.0,
+      "aggressiv": 0.7,
+      "defensiv": 0.4,
+      "dauerfeuer": 0.3,
+      "reaktiv": 0.0,
+      "ducker": 0.03333333333333333
+    },
+    "phasen": [
+      {
+        "name": "gemischt",
+        "kaempfe": 300
+      }
+    ]
   },
-  "phasen": [
-    {
-      "name": "zufall",
-      "kaempfe": 320
+  "profi": {
+    "datum": "2026-11-10T10:09:33",
+    "trainingskaempfe": 2000,
+    "neu_in_diesem_lauf": 2000,
+    "dauer_sekunden": 403,
+    "zustaende": 1327,
+    "reaktionszeit": 18,
+    "siegquote_gegen_bots": {
+      "zufall": 1.0,
+      "aggressiv": 0.9333333333333333,
+      "defensiv": 0.7666666666666667,
+      "dauerfeuer": 0.9333333333333333,
+      "reaktiv": 0.6666666666666666,
+      "ducker": 0.26666666666666666
     },
-    {
-      "name": "aggressiv",
-      "kaempfe": 480
+    "phasen": [
+      {
+        "name": "zufall",
+        "kaempfe": 200
+      },
+      {
+        "name": "aggressiv",
+        "kaempfe": 400
+      },
+      {
+        "name": "defensiv",
+        "kaempfe": 400
+      },
+      {
+        "name": "dauerfeuer",
+        "kaempfe": 500
+      },
+      {
+        "name": "ducker",
+        "kaempfe": 500
+      }
+    ]
+  },
+  "champion": {
+    "datum": "2026-11-16T08:11:32",
+    "trainingskaempfe": 9506,
+    "neu_in_diesem_lauf": 1500,
+    "dauer_sekunden": 188,
+    "zustaende": 1438,
+    "reaktionszeit": 14,
+    "siegquote_gegen_bots": {
+      "zufall": 1.0,
+      "aggressiv": 0.7,
+      "defensiv": 0.8333333333333334,
+      "dauerfeuer": 0.26666666666666666,
+      "reaktiv": 0.43333333333333335,
+      "ducker": 0.2
     },
-    {
-      "name": "defensiv",
-      "kaempfe": 480
-    },
-    {
-      "name": "dauerfeuer",
-      "kaempfe": 600
-    },
-    {
-      "name": "reaktiv",
-      "kaempfe": 520
-    },
-    {
-      "name": "selbst",
-      "kaempfe": 1600
-    }
-  ]
+    "phasen": [
+      {
+        "name": "selbst",
+        "kaempfe": 1500
+      }
+    ]
+  }
 }

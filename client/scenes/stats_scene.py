@@ -19,10 +19,10 @@ from shared.actions import ACTION_LABELS
 from shared.statistics import rolling_mean
 
 WINDOW = 100  # gleitender Durchschnitt über 100 Kämpfe
-CHART_PANEL = pygame.Rect(8, 52, 376, 268)
+CHART_PANEL = pygame.Rect(8, 54, 376, 266)
 WIN_CHART = pygame.Rect(16, 72, 360, 90)
 REWARD_CHART = pygame.Rect(16, 188, 360, 90)
-INFO_PANEL = pygame.Rect(392, 52, 236, 268)
+INFO_PANEL = pygame.Rect(392, 40, 236, 280)
 
 
 class StatsScene(Scene):
@@ -30,16 +30,31 @@ class StatsScene(Scene):
     def __init__(self, app):
         super().__init__(app)
         # Alles einmal beim Öffnen laden (nicht in jedem Bild)
-        self.log = stats_data.load_training_log()
-        self.win_curve = [w * 100 for w in rolling_mean(self.log.wins, WINDOW)]
-        self.reward_curve = rolling_mean(self.log.rewards, WINDOW)
-        self.summary = stats_data.load_summary()
+        self.stufen = list(config.DIFFICULTIES)
+        self.stufe = "champion"
         self.live = stats_data.load_live_stats()
         self.models = stats_data.model_overview()
         self.favourite = stats_data.favourite_player_action()
+        self._load_stufe()
+
+    def _load_stufe(self) -> None:
+        """Lernkurve und Testergebnis der gewählten Stufe laden."""
+        self.log = stats_data.load_training_log(self.stufe)
+        self.win_curve = [w * 100 for w in rolling_mean(self.log.wins, WINDOW)]
+        self.reward_curve = rolling_mean(self.log.rewards, WINDOW)
+        self.summary = stats_data.load_summary(self.stufe)
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame.KEYDOWN and (event.key in MENU_BACK or event.key in MENU_CONFIRM):
+        if event.type != pygame.KEYDOWN:
+            return
+        if event.key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d):
+            step = -1 if event.key in (pygame.K_LEFT, pygame.K_a) else 1
+            index = (self.stufen.index(self.stufe) + step) % len(self.stufen)
+            self.stufe = self.stufen[index]
+            self._load_stufe()
+            from client import audio
+            audio.play("menu_move")
+        elif event.key in MENU_BACK or event.key in MENU_CONFIRM:
             from client.scenes.menus import TitleScene
             self.next_scene = TitleScene(self.app)
 
@@ -51,6 +66,8 @@ class StatsScene(Scene):
         font = self.app.font
         dim(ui, 190)
         font.draw(ui, "KI-STATISTIK", (UI_WIDTH // 2, 8), pal.YELLOW, scale=4, align="center")
+        label = config.DIFFICULTIES[self.stufe]["label"].upper()
+        font.draw(ui, f"< STUFE: {label} >", (CHART_PANEL.centerx, 42), pal.WHITE, align="center")
         panel(ui, CHART_PANEL, border=pal.SLATE)
         if self.log.empty:
             font.draw(ui, "NOCH KEIN TRAINING:", (WIN_CHART.left, 90), pal.WHITE, scale=2)
@@ -59,7 +76,8 @@ class StatsScene(Scene):
         else:
             self._draw_charts(ui)
         self._draw_facts(ui)
-        font.draw(ui, "ENTER/ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 14), pal.WHITE, align="center")
+        font.draw(ui, "A/D: STUFE WECHSELN   ENTER/ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 14),
+                  pal.WHITE, align="center")
 
     def _draw_charts(self, ui: pygame.Surface) -> None:
         font = self.app.font
@@ -98,7 +116,7 @@ class StatsScene(Scene):
         row("ZUSTÄNDE (CHAMPION)", str(champion_states))
         y += 6
 
-        heading("TEST OHNE ZUFALL (CHAMPION)")
+        heading(f"TEST OHNE ZUFALL ({config.DIFFICULTIES[self.stufe]['label'].upper()})")
         evaluation = self.summary.get("siegquote_gegen_bots", {})
         if evaluation:
             for bot, rate in evaluation.items():

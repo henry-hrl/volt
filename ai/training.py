@@ -56,9 +56,10 @@ def train_against(agent: QAgent, opponent_name: str, episodes: int, epsilon: flo
     return results
 
 
-def evaluate(agent: QAgent, opponent_name: str, episodes: int = 50, seed: int = 10_000) -> float:
+def evaluate(agent: QAgent, opponent_name: str, episodes: int = 50, seed: int = 10_000,
+             reaction_ticks: int = 8) -> float:
     """Siegquote OHNE Lernen und OHNE Zufall (epsilon = 0) – wie gut ist die KI wirklich?"""
-    brain = Brain(agent, epsilon=0.0, reaction_ticks=8, learning=False)
+    brain = Brain(agent, epsilon=0.0, reaction_ticks=reaction_ticks, learning=False)
     wins = 0
     for episode in range(episodes):
         engine = play_match(BOT_TYPES[opponent_name](seed=seed + episode), brain)

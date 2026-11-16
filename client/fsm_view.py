@@ -1,4 +1,7 @@
-"""Automaten-Ansicht (F1): Was denkt die KI gerade? – das Herzstück der Präsentation.
+"""DEBUG-Ansicht (F1): Was denkt die KI gerade? – das Herzstück der Präsentation.
+
+Die Größe ist einstellbar (Einstellungen -> DEBUG-GRÖSSE): Alle Panels werden zuerst auf
+eine eigene 640x360-Ebene gezeichnet und dann einzeln verkleinert in ihre Bildschirmecke gesetzt.
 
 Links:  der taktische Automat (Ebene 2) als Graph. 4 Zustände im Kreis, Pfeile für die
         Übergänge aus der Übergangstabelle. Der aktive Zustand leuchtet, die Zahl an jedem
@@ -20,6 +23,7 @@ from ai.brain import DecisionInfo
 from ai.tactical_fsm import SIGNAL_TEXT, TRANSITIONS, Signal, Tactic
 from client.render import palette as pal
 from client.render.pixel_font import PixelFont
+from shared import config
 from shared.actions import ACTION_LABELS
 from shared.engine import Engine
 from shared.fighter import Phase
@@ -29,6 +33,10 @@ TACTIC_COLORS = {"AGGRESSIV": pal.RED, "DEFENSIV": pal.BLUE, "KONTER": pal.ORANG
 LEFT_PANEL = pygame.Rect(4, 62, 222, 222)
 RIGHT_PANEL = pygame.Rect(414, 62, 222, 222)
 STRIP_TOP = 288
+STRIP_RECTS = (pygame.Rect(4, STRIP_TOP, 314, 40), pygame.Rect(322, STRIP_TOP, 314, 40))
+# Jedes Panel bleibt beim Verkleinern an "seiner" Ecke kleben
+PANEL_ANCHORS = ((LEFT_PANEL, "topleft"), (RIGHT_PANEL, "topright"),
+                 (STRIP_RECTS[0], "bottomleft"), (STRIP_RECTS[1], "bottomright"))
 
 # Position der vier Zustände im Graph (Mittelpunkte auf der UI-Ebene)
 _CX, _CY = LEFT_PANEL.centerx, LEFT_PANEL.top + 104
@@ -74,6 +82,25 @@ class FsmView:
         self.flash = {k: t - 1 for k, t in self.flash.items() if t > 1}
 
     # ---------------------------------------------------------------- Zeichnen
+    def draw_scaled(self, screen: pygame.Surface, info: DecisionInfo, engine: Engine,
+                    names: tuple[str, str], size: str) -> None:
+        """Zeichnet die Ansicht direkt ins Fenster, in der eingestellten Größe."""
+        if not hasattr(self, "_layer"):
+            self._layer = pygame.Surface((640, 360), pygame.SRCALPHA)
+        layer = self._layer
+        layer.fill((0, 0, 0, 0))
+        self.draw(layer, info, engine, names)
+        factor = config.DEBUG_SIZES.get(size, 1.5)       # Bildschirmpixel pro Ebenen-Pixel
+        ui_scale = screen.get_width() / layer.get_width()  # 2 bei 1280x720
+        for rect, anchor in PANEL_ANCHORS:
+            image = pygame.transform.scale(layer.subsurface(rect),
+                                           (round(rect.width * factor), round(rect.height * factor)))
+            target = image.get_rect()
+            corner_x = rect.left if "left" in anchor else rect.right
+            corner_y = rect.top if "top" in anchor else rect.bottom
+            setattr(target, anchor, (round(corner_x * ui_scale), round(corner_y * ui_scale)))
+            screen.blit(image, target)
+
     def draw(self, ui: pygame.Surface, info: DecisionInfo, engine: Engine,
              names: tuple[str, str]) -> None:
         self._draw_graph(ui, info)
@@ -181,8 +208,8 @@ class FsmView:
     # ---------------------------------------------------- Ebene 1 unten
     def _draw_phase_strip(self, ui: pygame.Surface, fighter, name: str) -> None:
         font = self.font
-        left = 4 if fighter.index == 0 else 322
-        rect = pygame.Rect(left, STRIP_TOP, 314, 40)
+        rect = STRIP_RECTS[fighter.index]
+        left = rect.left
         _shade(ui, rect)
         color = pal.PLAYER_COLOR if fighter.index == 0 else pal.AI_COLOR
         timer = f" ({fighter.state_timer})" if fighter.state_timer else ""

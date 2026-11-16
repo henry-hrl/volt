@@ -229,7 +229,20 @@ def test_brain_reaction_delay_buffer():
     for _ in range(20):
         brain.choose_action(engine, 1)
         engine.step(Action.NONE, Action.NONE)
-    assert len(brain.history) == 8   # aktuelle Situation + 7 Ticks Verzögerung
+    # aktuelle Situation + 7 Ticks Verzögerung + Platz für die Schwankung der Reaktionszeit
+    assert len(brain.history) == 8 + config.AI_REACTION_JITTER
+    assert 7 - config.AI_REACTION_JITTER <= brain.delay <= 7 + config.AI_REACTION_JITTER
+
+
+def test_brain_attacks_ducking_opponent_only_with_uppercut():
+    from ai.tactical_fsm import allowed_actions_for
+    ducking = situation(distance=30, opp_phase=Phase.DUCK)
+    allowed = allowed_actions_for(Tactic.AGGRESSIV, ducking)
+    assert Action.UPPERCUT in allowed
+    assert Action.JAB not in allowed and Action.HOOK not in allowed
+    farther = situation(distance=44, opp_phase=Phase.DUCK)   # Uppercut reicht nicht -> näher ran
+    assert Action.STEP_FORWARD in allowed_actions_for(Tactic.KONTER, farther)
+    assert Action.JAB not in allowed_actions_for(Tactic.KONTER, farther)
 
 
 def test_brain_feeds_predictor_with_opponent_actions():

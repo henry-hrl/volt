@@ -25,6 +25,7 @@ import websockets
 from ai.brain import Brain, brain_for_difficulty
 from ai.predictor import ActionPredictor, profile_path
 from ai.q_agent import model_path
+from ai.reward import STAT_FIELDS
 from shared import config, protocol
 
 
@@ -77,7 +78,7 @@ class Session:
     def _end(self, message: dict) -> dict:
         outcome = message.get("outcome", "unentschieden")
         reason = message.get("reason", "")
-        stats = tuple(float(v) for v in message.get("stats", self.brain.last_stats or (0,) * 5))
+        stats = tuple(float(v) for v in message.get("stats", self.brain.last_stats or (0,) * len(STAT_FIELDS)))
         self.brain.finish(stats, outcome, reason)
         self.brain.predictor.save(profile_path(self.profile))
         if self.brain.learning:

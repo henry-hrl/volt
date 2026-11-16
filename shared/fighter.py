@@ -165,6 +165,7 @@ class FighterStats:
     dodges: int = 0
     whiffs: int = 0
     counters: int = 0
+    punches_dodged: int = 0    # eigene Schläge, denen der Gegner ausgewichen ist
 
     @property
     def accuracy(self) -> float:

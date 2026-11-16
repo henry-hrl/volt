@@ -2,7 +2,8 @@
 
 Nach jeder Entscheidung schauen wir, was seitdem passiert ist:
   + verursachter Schaden, - erlittener Schaden,
-  + geblockte und ausgewichene Schläge, - Schläge ins Leere (verschwendete Ausdauer).
+  + geblockte und ausgewichene Schläge, - Schläge ins Leere (verschwendete Ausdauer),
+  - eigene Schläge, unter denen der Gegner weggeduckt ist.
 Am Kampfende gibt es einen großen Bonus (Sieg) bzw. Malus (Niederlage).
 Die Gewichte stehen in config.REWARD.
 
@@ -16,7 +17,7 @@ from shared import config
 from shared.engine import Engine
 
 # Reihenfolge der Zähler im Tupel "stats"
-STAT_FIELDS = ("damage_dealt", "damage_taken", "blocks", "dodges", "whiffs")
+STAT_FIELDS = ("damage_dealt", "damage_taken", "blocks", "dodges", "whiffs", "punches_dodged")
 OUTCOMES = ("sieg", "niederlage", "unentschieden")
 
 
@@ -44,11 +45,12 @@ class RewardTracker:
         if self._last is None:
             self._last = stats
             return 0.0
-        dealt, taken, blocks, dodges, whiffs = (now - last for now, last in zip(stats, self._last))
+        dealt, taken, blocks, dodges, whiffs, dodged = (
+            now - last for now, last in zip(stats, self._last))
         self._last = stats
         w = config.REWARD
         return (w["damage_dealt"] * dealt + w["damage_taken"] * taken + w["block"] * blocks
-                + w["dodge"] * dodges + w["whiff"] * whiffs)
+                + w["dodge"] * dodges + w["whiff"] * whiffs + w["punch_dodged"] * dodged)
 
     @staticmethod
     def final_reward(outcome: str, reason: str) -> float:

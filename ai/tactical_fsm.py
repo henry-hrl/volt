@@ -86,6 +86,8 @@ def allowed_actions_for(tactic: Tactic, situation: Situation) -> tuple[Action, .
       * Ein Schlag ist nur erlaubt, wenn der Gegner in seiner Reichweite ist
         (sonst wäre es ein Schlag ins Leere).
       * Ducken ist nur sinnvoll, wenn der Gegner nah genug ist, um überhaupt zu treffen.
+      * Duckt sich der Gegner, gehen Jab und Haken über ihn hinweg – dann hilft nur der Uppercut
+        (er trifft geduckte Gegner sogar doppelt). Ist der zu weit weg, geht die KI näher heran.
     Bleibt nichts übrig (z. B. AGGRESSIV, aber der Gegner steht weit weg), geht die KI auf ihn zu."""
     tolerance = config.AI_REACH_TOLERANCE
     longest_reach = max(attack_spec(a).reach for a in ATTACK_ACTIONS)
@@ -93,9 +95,13 @@ def allowed_actions_for(tactic: Tactic, situation: Situation) -> tuple[Action, .
     for action in ALLOWED_ACTIONS[tactic]:
         if action.is_attack and situation.distance > attack_spec(action).reach + tolerance:
             continue
+        if situation.opp_phase is Phase.DUCK and action in (Action.JAB, Action.HOOK):
+            continue
         if action is Action.DUCK and situation.distance > longest_reach + tolerance:
             continue
         allowed.append(action)
+    if situation.opp_phase is Phase.DUCK and Action.UPPERCUT not in allowed             and tactic in (Tactic.AGGRESSIV, Tactic.KONTER) and Action.STEP_FORWARD not in allowed:
+        allowed.append(Action.STEP_FORWARD)   # näher ran, um den Uppercut anzubringen
     if not allowed:
         allowed = [Action.STEP_FORWARD] if tactic in (Tactic.AGGRESSIV, Tactic.KONTER) else [Action.NONE]
     return tuple(allowed)

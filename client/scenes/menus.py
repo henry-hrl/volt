@@ -1,4 +1,4 @@
-"""Menü-Szenen: Titel, Schwierigkeitswahl, Steuerung und KI-Statistik."""
+"""Menü-Szenen: Titel und Schwierigkeitswahl (Statistik und Einstellungen haben eigene Dateien)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pygame
 from client.render import palette as pal
 from client.render.hud import UI_HEIGHT, UI_WIDTH, dim, panel
 from client.render.ring import FLOOR_Y
-from client.scenes.base import MENU_BACK, MENU_CONFIRM, Menu, Scene
+from client.scenes.base import MENU_BACK, Menu, Scene
 from shared import config
 from shared.fighter import FighterState
 
@@ -33,7 +33,8 @@ class TitleScene(Scene):
     def __init__(self, app):
         super().__init__(app)
         self.menu = Menu([("KAMPF STARTEN", "fight"), ("KI-STATISTIK", "stats"),
-                          ("STEUERUNG", "controls"), ("BEENDEN", "quit")])
+                          ("EINSTELLUNGEN", "settings"),
+                          ("BEENDEN", "quit")])
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -44,8 +45,9 @@ class TitleScene(Scene):
         elif choice == "stats":
             from client.scenes.stats_scene import StatsScene
             self.next_scene = StatsScene(self.app)
-        elif choice == "controls":
-            self.next_scene = ControlsScene(self.app)
+        elif choice == "settings":
+            from client.scenes.settings_scene import SettingsScene
+            self.next_scene = SettingsScene(self.app)
         elif choice == "quit" or event.key == pygame.K_ESCAPE:
             self.quit_requested = True
 
@@ -60,9 +62,9 @@ class TitleScene(Scene):
         font.draw(ui, "KI IM RING", (UI_WIDTH // 2, 26 + bob), pal.YELLOW, scale=8, align="center")
         font.draw(ui, "EIN BOXSPIEL GEGEN EINE LERNENDE KI", (UI_WIDTH // 2, 96), pal.WHITE,
                   align="center")
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 124, 220, 104))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 136, self.tick)
-        font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 240),
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 120, 220, 104))
+        self.menu.draw(ui, font, UI_WIDTH // 2, 132, self.tick)
+        font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 236),
                   pal.WHITE, align="center")
         font.draw(ui, "INFORMATIK-PROJEKT 2026", (UI_WIDTH // 2, UI_HEIGHT - 20), pal.GREY,
                   align="center")
@@ -128,47 +130,7 @@ CONTROL_LABELS = {
     "UPPERCUT": "UPPERCUT (LANGSAM, STARK)",
     "DUCK": "DUCKEN (HALTEN)",
     "BLOCK": "BLOCKEN (HALTEN)",
-    "FSM_VIEW": "KI-AUTOMAT EIN/AUS",
+    "DEBUG": "DEBUG-ANSICHT EIN/AUS",
     "PAUSE": "PAUSE",
     "MUTE": "TON AN/AUS",
 }
-KEY_LABELS = {"space": "LEERTASTE", "escape": "ESC"}
-
-
-class _InfoScene(Scene):
-    music = "menu"
-    """Bildschirm mit Text, den man mit Enter oder Esc verlässt."""
-
-    title = ""
-
-    def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame.KEYDOWN and (event.key in MENU_BACK or event.key in MENU_CONFIRM):
-            self.next_scene = TitleScene(self.app)
-
-    def draw_world(self, world: pygame.Surface) -> None:
-        draw_arena(self, world, boxers=False)
-
-    def draw_ui(self, ui: pygame.Surface) -> None:
-        dim(ui, 120)
-        self.app.font.draw(ui, self.title, (UI_WIDTH // 2, 18), pal.YELLOW, scale=4, align="center")
-        panel(ui, pygame.Rect(40, 64, UI_WIDTH - 80, 250))
-        self.draw_content(ui)
-        self.app.font.draw(ui, "ENTER/ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE,
-                           align="center")
-
-    def draw_content(self, ui: pygame.Surface) -> None:
-        raise NotImplementedError
-
-
-class ControlsScene(_InfoScene):
-    title = "STEUERUNG"
-
-    def draw_content(self, ui: pygame.Surface) -> None:
-        font = self.app.font
-        y = 76
-        for control, key_name in config.CONTROLS.items():
-            key_text = KEY_LABELS.get(key_name, key_name.upper())
-            font.draw(ui, key_text, (210, y), pal.YELLOW, scale=2, align="right")
-            font.draw(ui, CONTROL_LABELS.get(control, control), (230, y + 4), pal.WHITE)
-            y += 20
-        font.draw(ui, "F11: VOLLBILD", (UI_WIDTH // 2, y + 4), pal.GREY, align="center")

@@ -1,7 +1,7 @@
 """Einfache, fest programmierte Gegner ("Scripted Bots").
 
 Sie lernen nichts. Sie dienen als Trainingspartner für das Self-Play-Training
-(Curriculum: zufall -> aggressiv -> defensiv -> dauerfeuer -> reaktiv -> Self-Play).
+(Curriculum: zufall -> aggressiv -> defensiv -> dauerfeuer -> ducker -> reaktiv -> Self-Play).
 
 Jeder Bot entscheidet nur alle paar Ticks neu (config.BOT_DECISION_TICKS) und hält
 seine Entscheidung dazwischen fest. So "zappelt" er nicht jeden Tick herum.
@@ -154,10 +154,29 @@ class ReactiveBot(ScriptedBot):
         return self.rng.choice([Action.JAB, Action.JAB, Action.NONE])
 
 
+class DuckerBot(ScriptedBot):
+    """"Ducker": duckt sich fast die ganze Zeit (Jab und Haken gehen dann ins Leere) und
+    schlägt aus der Hocke mit dem Uppercut zu. Die KI muss lernen: gegen Ducken hilft nur
+    der Uppercut – und dafür muss man nah genug herankommen."""
+
+    name = "Ducker"
+
+    def decide(self, engine: Engine, my_index: int) -> Action:
+        phase, attack = self.seen_opponent()
+        if phase is Phase.STARTUP and attack is Action.UPPERCUT:
+            return Action.BLOCK   # gegen den Uppercut hilft Ducken nicht
+        if engine.distance > 50:
+            return Action.STEP_FORWARD
+        if self.in_reach(engine, Action.UPPERCUT) and self.rng.random() < 0.3:
+            return Action.UPPERCUT
+        return Action.DUCK
+
+
 BOT_TYPES = {
     "zufall": RandomBot,
     "aggressiv": AggressiveBot,
     "defensiv": DefensiveBot,
     "dauerfeuer": SpamBot,
     "reaktiv": ReactiveBot,
+    "ducker": DuckerBot,
 }

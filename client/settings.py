@@ -1,0 +1,110 @@
+"""Eigene Einstellungen: Lautstärke, Tastenbelegung und DEBUG-Ansicht.
+
+Die Werte werden in "einstellungen.json" im Projektordner gespeichert und beim Start
+geladen. apply() schreibt sie in shared/config.py zurück – so benutzt das ganze Spiel
+automatisch die eigenen Einstellungen, ohne dass jede Stelle davon wissen muss.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+
+from shared import config
+
+# Die Werte aus config.py beim Programmstart = "Standard" (für "Standard wiederherstellen")
+DEFAULT_CONTROLS = dict(config.CONTROLS)
+DEFAULTS = {
+    "sound_volume": config.SOUND_VOLUME,
+    "music_volume": config.MUSIC_VOLUME,
+    "debug_at_start": config.DEBUG_AT_START,
+    "debug_size": config.DEBUG_SIZE,
+}
+RESERVED_KEYS = {"f11"}   # F11 bleibt immer Vollbild
+
+
+@dataclass
+class Settings:
+    sound_volume: float = DEFAULTS["sound_volume"]
+    music_volume: float = DEFAULTS["music_volume"]
+    debug_at_start: bool = DEFAULTS["debug_at_start"]
+    debug_size: str = DEFAULTS["debug_size"]
+    controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
+
+    # ------------------------------------------------------------ Laden/Speichern
+    @classmethod
+    def load(cls) -> "Settings":
+        """Liest die Datei; fehlende oder kaputte Werte werden durch den Standard ersetzt."""
+        settings = cls()
+        try:
+            data = json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return settings
+        settings.sound_volume = _volume(data.get("sound_volume"), settings.sound_volume)
+        settings.music_volume = _volume(data.get("music_volume"), settings.music_volume)
+        settings.debug_at_start = bool(data.get("debug_at_start", settings.debug_at_start))
+        if data.get("debug_size") in config.DEBUG_SIZES:
+            settings.debug_size = data["debug_size"]
+        for control, key in dict(data.get("controls", {})).items():
+            if control in settings.controls and isinstance(key, str) and _valid_key(key):
+                settings.controls[control] = key
+        return settings
+
+    def save(self) -> None:
+        config.SETTINGS_FILE.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False),
+                                        encoding="utf-8")
+
+    def apply(self) -> None:
+        """Überträgt die Einstellungen in config (dort liest das Spiel sie ab)."""
+        config.SOUND_VOLUME = self.sound_volume
+        config.MUSIC_VOLUME = self.music_volume
+        config.DEBUG_AT_START = self.debug_at_start
+        config.DEBUG_SIZE = self.debug_size
+        config.CONTROLS.clear()
+        config.CONTROLS.update(self.controls)
+
+    def reset(self) -> None:
+        """Alles auf Standard zurück."""
+        defaults = Settings()
+        self.__dict__.update(defaults.__dict__)
+
+    # ------------------------------------------------------------- Tasten
+    def bind(self, control: str, key_name: str) -> str | None:
+        """Belegt eine Steuerung mit einer Taste. War die Taste schon vergeben, tauschen die
+        beiden Steuerungen ihre Tasten (so ist nie eine Taste doppelt belegt).
+        Gibt die Steuerung zurück, mit der getauscht wurde (oder None)."""
+        if key_name in RESERVED_KEYS or not _valid_key(key_name):
+            raise ValueError(f"Taste '{key_name}' kann nicht belegt werden")
+        swapped = None
+        for other, key in self.controls.items():
+            if key == key_name and other != control:
+                self.controls[other] = self.controls[control]
+                swapped = other
+        self.controls[control] = key_name
+        return swapped
+
+
+def _volume(value, fallback: float) -> float:
+    try:
+        return min(1.0, max(0.0, round(float(value), 2)))
+    except (TypeError, ValueError):
+        return fallback
+
+
+def _valid_key(name: str) -> bool:
+    """Gibt es diese Taste in pygame? (pygame.key.key_code wirft sonst einen Fehler)"""
+    import pygame
+    try:
+        pygame.key.key_code(name)
+        return True
+    except (ValueError, pygame.error):
+        return False
+
+
+def key_label(name: str) -> str:
+    """Anzeigename einer Taste, z. B. "space" -> "LEERTASTE"."""
+    labels = {"space": "LEERTASTE", "escape": "ESC", "return": "ENTER", "left shift": "SHIFT LINKS",
+              "right shift": "SHIFT RECHTS", "left ctrl": "STRG LINKS", "right ctrl": "STRG RECHTS",
+              "up": "PFEIL HOCH", "down": "PFEIL RUNTER", "left": "PFEIL LINKS",
+              "right": "PFEIL RECHTS", "backspace": "RÜCKTASTE", "tab": "TAB"}
+    return labels.get(name, name.upper())

@@ -92,7 +92,7 @@ def test_rolling_mean():
 
 def write_training_csv(rows):
     config.LOG_DIR.mkdir(parents=True, exist_ok=True)
-    with (config.LOG_DIR / "training.csv").open("w", newline="", encoding="utf-8") as file:
+    with (config.LOG_DIR / "training_champion.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["episode", "phase", "gegner", "ergebnis", "grund", "belohnung", "ticks",
                          "epsilon", "zustaende"])
@@ -140,10 +140,13 @@ def test_stats_scene_draws_with_data():
     write_training_csv([[i, "zufall" if i < 50 else "selbst", "x", "sieg" if i % 3 else "niederlage",
                          "KO", i - 50, 900, 0.2, 10] for i in range(1, 201)])
     config.LOG_DIR.joinpath("training_summary.json").write_text(
-        json.dumps({"siegquote_gegen_bots": {"zufall": 1.0}}), encoding="utf-8")
+        json.dumps({"champion": {"siegquote_gegen_bots": {"zufall": 1.0}}}), encoding="utf-8")
     pygame.display.set_mode((320, 180))
     scene = StatsScene(App())
     assert len(scene.win_curve) == 200
+    assert scene.summary["siegquote_gegen_bots"] == {"zufall": 1.0}
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_d))   # Stufe wechseln
+    assert scene.stufe == "anfaenger" and scene.log.empty
     scene.draw_world(pygame.Surface((320, 180)))
     scene.draw_ui(ui_surface())
 

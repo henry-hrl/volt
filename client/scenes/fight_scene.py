@@ -58,7 +58,7 @@ class FightScene(Scene):
         super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
         self.key_map = build_key_map()
-        self.show_states = config.FSM_VIEW_AT_START  # F1: Automaten-Ansicht ein/aus
+        self.show_states = config.DEBUG_AT_START  # F1: DEBUG-Ansicht ein/aus
         self.fsm_view = FsmView(app.font)
         self.paused = False
         self.pause_menu = Menu([("WEITER", "resume"), ("AUFGEBEN", "give_up"),
@@ -91,7 +91,7 @@ class FightScene(Scene):
             self._handle_pause_key(event.key)
         elif control == "PAUSE":
             self._set_paused(True)
-        elif control == "FSM_VIEW":
+        elif control == "DEBUG":
             self.show_states = not self.show_states
         elif control in Action.__members__:
             self.player_input.press(Action[control])
@@ -160,6 +160,11 @@ class FightScene(Scene):
             self.next_scene = ResultScene(self.app, self.engine, self.names)
 
     # ---------------------------------------------------------- Zeichnen
+    def draw_screen(self, screen: pygame.Surface) -> None:
+        """DEBUG-Ansicht in voller Auflösung, damit sie auch verkleinert lesbar bleibt."""
+        if self.show_states and not self.paused:
+            self.fsm_view.draw_scaled(screen, self.ai.info, self.engine, self.names, config.DEBUG_SIZE)
+
     def world_offset(self) -> tuple[int, int]:
         return self.effects.shake_offset()
 
@@ -180,10 +185,9 @@ class FightScene(Scene):
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
         self.hud.draw(ui, self.engine, self.names, self.ai.mode, self.tick)
-        if self.show_states:
-            self.fsm_view.draw(ui, self.ai.info, self.engine, self.names)
-        else:
-            self.app.font.draw(ui, "F1: KI-AUTOMAT ZEIGEN", (8, ui.get_height() - 12), pal.GREY)
+        if not self.show_states:
+            key = config.CONTROLS.get("DEBUG", "f1").upper()
+            self.app.font.draw(ui, f"{key}: DEBUG", (8, ui.get_height() - 12), pal.GREY)
         self.effects.draw_ui(ui, font)
         self._draw_banner(ui)
         if self.paused:

@@ -119,7 +119,9 @@ class Brain:
         """Vor jedem neuen Kampf aufrufen."""
         self.tactical.reset()
         self.predictor.reset_history()
-        self.history: deque[Situation] = deque(maxlen=self.reaction_ticks + 1)
+        self.history: deque[Situation] = deque(
+            maxlen=self.reaction_ticks + config.AI_REACTION_JITTER + 1)
+        self.delay = self.reaction_ticks   # aktuelle Reaktionszeit (schwankt leicht)
         self.current_action = Action.NONE
         self.ticks_until_decision = 0
         self.prev_key: str | None = None
@@ -139,7 +141,8 @@ class Brain:
         if not tick.fighting:
             return Action.NONE
         self.history.append(tick.situation)
-        seen = self.history[0]  # Situation vor der Reaktionszeit = was die KI gerade "sieht"
+        # Was die KI gerade "sieht": die Situation von vor 'delay' Ticks (Reaktionszeit)
+        seen = self.history[max(0, len(self.history) - 1 - self.delay)]
         reflex = self.last_seen_phase is not None and seen.opp_phase is not self.last_seen_phase
         self.last_seen_phase = seen.opp_phase
         self.ticks_until_decision -= 1
@@ -210,6 +213,9 @@ class Brain:
         self.current_action = action
         self.ticks_until_decision = config.AI_DECISION_TICKS
         self.decisions += 1
+        # Nächste Reaktionszeit leicht zufällig: Menschen reagieren auch nicht immer gleich schnell.
+        jitter = config.AI_REACTION_JITTER
+        self.delay = max(0, self.reaction_ticks + self.agent.rng.randint(-jitter, jitter))
 
 
 def brain_for_difficulty(difficulty: str, predictor: ActionPredictor | None = None) -> Brain:

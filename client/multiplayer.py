@@ -64,8 +64,8 @@ class MultiplayerClient:
 
     async def _main(self) -> None:
         import websockets
-        host, port = netplay.parse_address(self.address, config.MULTIPLAYER_PORT)
-        async with websockets.connect(f"ws://{host}:{port}", compression=None,
+        url = netplay.server_url(self.address, config.MULTIPLAYER_PORT)
+        async with websockets.connect(url, compression=None,
                                       open_timeout=config.MULTIPLAYER_CONNECT_TIMEOUT,
                                       close_timeout=0.3) as websocket:
             outgoing: asyncio.Queue = asyncio.Queue()

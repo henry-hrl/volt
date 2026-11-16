@@ -92,6 +92,27 @@ def apply_snapshot(engine: Engine, message: dict) -> list[GameEvent]:
     return decode_events(message.get("ev", []))
 
 
+SECURE_HOSTS = (".onrender.com",)   # Hoster, die nur verschlüsselte Verbindungen anbieten
+
+
+def server_url(text: str, default_port: int) -> str:
+    """Macht aus der eingetippten Adresse die WebSocket-Adresse.
+
+    Im eigenen Netzwerk wird unverschlüsselt verbunden (ws://rechner:8766). Server bei einem
+    Hoster sind nur verschlüsselt erreichbar (wss://, Port 443). Das wird erkannt an:
+    "wss://" oder "https://" am Anfang, Port 443 oder einer Hoster-Adresse wie *.onrender.com.
+    """
+    cleaned = text.strip().lower()
+    secure = cleaned.startswith(("wss://", "https://"))
+    host, port = parse_address(cleaned, 0)
+    if host.endswith(SECURE_HOSTS) or port == 443:
+        secure = True
+    if port == 0:
+        port = 443 if secure else default_port
+    scheme = "wss" if secure else "ws"
+    return f"{scheme}://{host}:{port}"
+
+
 def parse_address(text: str, default_port: int) -> tuple[str, int]:
     """"192.168.1.20:8766" -> ("192.168.1.20", 8766). Ohne Port gilt der Standard-Port."""
     text = text.strip().lower()

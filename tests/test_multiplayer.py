@@ -383,3 +383,45 @@ def test_opponent_leaving_returns_to_the_menu(app):
     for _ in range(300):
         fight.update()
     assert isinstance(fight.next_scene, MultiplayerMenuScene) and client.closed
+
+
+# ------------------------------------------------------- Hosting (z. B. Render)
+def test_server_url_picks_secure_connection_for_hosters():
+    assert netplay.server_url("192.168.1.20", 8766) == "ws://192.168.1.20:8766"
+    assert netplay.server_url("127.0.0.1:9000", 8766) == "ws://127.0.0.1:9000"
+    assert netplay.server_url("volt.onrender.com", 8766) == "wss://volt.onrender.com:443"
+    assert netplay.server_url("https://volt.onrender.com/", 8766) == "wss://volt.onrender.com:443"
+    assert netplay.server_url("wss://boxen.example.org", 8766) == "wss://boxen.example.org:443"
+    assert netplay.server_url("boxen.example.org:443", 8766) == "wss://boxen.example.org:443"
+
+
+def test_server_answers_plain_web_requests(server_address):
+    """Hoster prüfen mit normalen HTTP-Anfragen, ob der Dienst läuft."""
+    import urllib.request
+    with urllib.request.urlopen(f"http://{server_address}/healthz", timeout=5) as response:
+        assert response.status == 200
+        assert "Mehrspieler-Server" in response.read().decode("utf-8")
+
+
+def test_server_starts_without_game_libraries():
+    """Auf dem Hoster wird nur 'websockets' installiert – der Server darf pygame & Co. nicht brauchen."""
+    import subprocess
+    import sys
+    code = ("import sys\n"
+            "for name in ('pygame', 'numpy', 'matplotlib'):\n"
+            "    sys.modules[name] = None\n"          # Import dieser Pakete schlägt jetzt fehl
+            "import server.multiplayer_server\n"
+            "print('ok')\n")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                            cwd=config.PROJECT_ROOT, timeout=60)
+    assert result.stdout.strip() == "ok", result.stderr
+
+
+def test_port_comes_from_environment(monkeypatch):
+    from server.multiplayer_server import read_arguments
+    monkeypatch.delenv("PORT", raising=False)
+    assert read_arguments([]).port == config.MULTIPLAYER_PORT
+    monkeypatch.setenv("PORT", "10000")              # so macht es Render
+    args = read_arguments([])
+    assert args.port == 10000 and args.host == "0.0.0.0"
+    assert read_arguments(["--port", "9000"]).port == 9000

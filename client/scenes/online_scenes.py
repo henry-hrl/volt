@@ -85,7 +85,7 @@ class ServerAddressScene(Scene):
 
     music = "menu"
     captures_keys = True          # alle Tasten gehen an diese Szene (auch M)
-    ALLOWED = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
+    ALLOWED = "abcdefghijklmnopqrstuvwxyz0123456789.-:/"
 
     def __init__(self, app):
         super().__init__(app)
@@ -103,7 +103,7 @@ class ServerAddressScene(Scene):
             self.text = self.text[:-1]
         else:
             char = (event.unicode or "").lower()
-            if char and char in self.ALLOWED and len(self.text) < 40:
+            if char and char in self.ALLOWED and len(self.text) < 48:
                 self.text += char
 
     def _save(self) -> None:
@@ -132,8 +132,10 @@ class ServerAddressScene(Scene):
                   (UI_WIDTH // 2, 176), pal.GREY, align="center")
         font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
                   (UI_WIDTH // 2, 190), pal.GREY, align="center")
+        font.draw(ui, "IM INTERNET (Z. B. RENDER): MEIN-SERVER.ONRENDER.COM",
+                  (UI_WIDTH // 2, 204), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, 220), pal.RED, align="center")
+            font.draw(ui, self.error, (UI_WIDTH // 2, 226), pal.RED, align="center")
         font.draw(ui, "ENTER: SPEICHERN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),
                   pal.WHITE, align="center")
 
@@ -263,6 +265,9 @@ class LobbyScene(Scene):
         dots = "." * (1 + (self.tick // 20) % 3)
         font.draw(ui, self.status.rstrip(". ") + " " + dots, (UI_WIDTH // 2, 216), pal.GREEN,
                   scale=2, align="center")
+        if not self.in_party and self.tick > 5 * config.TICKS_PER_SECOND:
+            font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
+                      (UI_WIDTH // 2, 246), pal.GREY, align="center")
         font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
 
 

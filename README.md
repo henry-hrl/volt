@@ -70,8 +70,25 @@ wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf l
 
 - *Gleicher PC:* zum Ausprobieren zwei Spiele und den Server auf einem Rechner starten.
 - *Gleiches Netzwerk (WLAN/LAN):* Server auf einem PC, die anderen verbinden sich mit seiner IP.
-- *Internet:* Server auf einem Rechner mit öffentlicher Adresse (gemieteter Server) oder Port 8766
-  im Router an den Server-PC weiterleiten. Die Spieler tragen dann diese Adresse ein.
+- *Internet:* Server bei einem Hoster starten (siehe unten) oder Port 8766 im Router an den
+  Server-PC weiterleiten. Die Spieler tragen dann diese Adresse ein.
+
+**Server bei Render hosten** (https://render.com, kostenloser Tarif reicht):
+
+1. Im Dashboard **New → Web Service** wählen und das GitHub-Repository verbinden.
+2. Eintragen:
+   - **Language:** Python 3
+   - **Build Command:** `pip install -r requirements-server.txt`
+   - **Start Command:** `python -m server.multiplayer_server`
+   - **Health Check Path** (unter „Advanced“, optional): `/healthz`
+3. Nach dem Deploy zeigt Render die Adresse an, z. B. `https://mein-server.onrender.com`.
+   Im Spiel unter **MEHRSPIELER → SERVER ÄNDERN** nur `mein-server.onrender.com` eintragen –
+   das Spiel verbindet sich dann automatisch verschlüsselt (wss, Port 443).
+
+Hinweise: Den Port gibt Render über die Umgebungsvariable `PORT` vor, der Server liest sie
+selbst. Im kostenlosen Tarif legt Render den Server nach 15 Minuten ohne Besucher schlafen; das
+erste Verbinden danach dauert bis zu einer Minute (das Spiel wartet so lange). Alternativ liest
+Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt alles selbst ein.
 
 **Wie es technisch funktioniert** (`server/multiplayer_server.py`, `shared/netplay.py`): Der Server
 rechnet den Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
@@ -146,6 +163,8 @@ server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
   multiplayer_server.py  Mehrspieler-Server: Partys mit 4-stelligem Code, rechnet die Kämpfe
+requirements-server.txt  nur das, was der Mehrspieler-Server beim Hoster braucht (websockets)
+render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
   models/checkpoints/ Zwischenstände fürs Self-Play (nicht im Git)

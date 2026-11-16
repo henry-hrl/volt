@@ -171,7 +171,9 @@ SERVER_TIMEOUT = 0.5           # Sekunden ohne Antwort -> Server gilt als ausgef
 MULTIPLAYER_BIND = "0.0.0.0"              # der Server lauscht auf allen Netzwerk-Adressen
 MULTIPLAYER_PORT = 8766
 MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verbindet (einstellbar)
-MULTIPLAYER_CONNECT_TIMEOUT = 5.0         # Sekunden Geduld beim Verbinden
+# Sekunden Geduld beim Verbinden. Großzügig, weil kostenlose Hoster den Server nach einer
+# Pause "schlafen legen" und er beim ersten Verbinden bis zu einer Minute zum Aufwachen braucht.
+MULTIPLAYER_CONNECT_TIMEOUT = 75.0
 MULTIPLAYER_MAX_PARTIES = 200             # mehr Partys gleichzeitig nimmt der Server nicht an
 MULTIPLAYER_WAIT_SECONDS = 600            # so lange darf eine Party auf den zweiten Spieler warten
 

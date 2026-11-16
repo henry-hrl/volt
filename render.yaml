@@ -1,0 +1,11 @@
+# Vorlage für Render (https://render.com): Mehrspieler-Server von "KI im Ring".
+# Render liest diese Datei, wenn man im Dashboard "New > Blueprint" wählt.
+# Wer den Dienst von Hand anlegt ("New > Web Service"), trägt dieselben Befehle ein.
+services:
+  - type: web
+    name: ki-im-ring-mehrspieler
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: python -m server.multiplayer_server
+    healthCheckPath: /healthz

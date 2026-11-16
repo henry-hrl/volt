@@ -5,6 +5,10 @@ Starten:  start_multiplayer_server.bat   (oder: python -m server.multiplayer_ser
 Der Server kann auf einem ANDEREN Rechner laufen als die Spiele (im selben WLAN oder im
 Internet). Die Spieler tragen seine Adresse im Spiel unter MEHRSPIELER -> SERVER ein.
 
+Bei einem Hoster wie Render:  Build Command  pip install -r requirements-server.txt
+                              Start Command  python -m server.multiplayer_server
+(der Port kommt dort automatisch aus der Umgebungsvariable PORT).
+
 Ablauf:
   1. Spieler A wählt "Party erstellen" -> der Server erfindet einen 4-stelligen Code.
   2. Spieler B wählt "Party beitreten" und tippt den Code ein.
@@ -20,7 +24,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime
+import http
 import json
+import logging
+import os
 import random
 import socket
 import sys
@@ -257,7 +264,19 @@ async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLA
     async def handler(websocket):
         await handle_connection(websocket, manager)
 
-    async with websockets.serve(handler, host, port, compression=None, max_size=2048) as server:
+    def answer_plain_http(connection, request):
+        """Normale Web-Anfragen (Browser, Erreichbarkeits-Prüfung des Hosters) bekommen ein
+        freundliches "OK". Nur echte WebSocket-Anfragen werden zum Spiel durchgelassen."""
+        if request.headers.get("Upgrade", "").lower() != "websocket":
+            text = f"{config.GAME_TITLE} - Mehrspieler-Server läuft ({len(manager.parties)} Partys)\n"
+            return connection.respond(http.HTTPStatus.OK, text)
+        return None
+
+    # Hoster prüfen den Port oft mit Anfragen, die keine WebSockets sind – das soll das
+    # Protokoll nicht mit Fehlermeldungen füllen.
+    logging.getLogger("websockets.server").setLevel(logging.CRITICAL)
+    async with websockets.serve(handler, host, port, compression=None, max_size=2048,
+                                process_request=answer_plain_http) as server:
         serve.port = server.sockets[0].getsockname()[1]
         tick_task = asyncio.create_task(ticker(manager))
         if ready is not None:
@@ -277,14 +296,21 @@ def local_addresses() -> list[str]:
     return [ip for ip in names if not ip.startswith("127.")]
 
 
-def main() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+def read_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """Liest Adresse und Port. Hoster wie Render geben den Port in der Umgebungsvariable
+    PORT vor; ohne sie gilt der Standard-Port aus config.py."""
     parser = argparse.ArgumentParser(description="Mehrspieler-Server für KI im Ring")
     parser.add_argument("--host", default=config.MULTIPLAYER_BIND,
                         help="Adresse, auf der der Server lauscht (0.0.0.0 = alle)")
-    parser.add_argument("--port", type=int, default=config.MULTIPLAYER_PORT)
-    args = parser.parse_args()
+    parser.add_argument("--port", type=int,
+                        default=int(os.environ.get("PORT", config.MULTIPLAYER_PORT)))
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    args = read_arguments()
     print("=" * 64)
     print(f"  {config.GAME_TITLE} - Mehrspieler-Server (Port {args.port})")
     print("=" * 64)
@@ -292,7 +318,8 @@ def main() -> None:
     print(f"    auf diesem PC:      127.0.0.1:{args.port}")
     for ip in local_addresses():
         print(f"    im selben Netzwerk: {ip}:{args.port}")
-    print("  Über das Internet: Port im Router freigeben oder auf einem Server mieten.")
+    print("  Über das Internet: Port im Router freigeben oder bei einem Hoster (z. B. Render)")
+    print("  starten – dort lautet die Adresse dann z. B. mein-server.onrender.com")
     print("  Beenden mit Strg+C")
     try:
         asyncio.run(serve(args.host, args.port))

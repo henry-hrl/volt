@@ -58,9 +58,15 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
    Fenster offen lassen. Es zeigt die Adressen an, unter denen der Server erreichbar ist
    (z. B. `192.168.1.20:8766`). Beim ersten Start fragt die Windows-Firewall nach – „Zulassen“.
 2. **Adresse eintragen:** beide Spieler wählen im Spiel **MEHRSPIELER → SERVER ÄNDERN** und tippen
-   die Adresse des Server-PCs ein. Läuft der Server auf dem eigenen PC, passt `127.0.0.1:8766`.
+   die Adresse des Server-PCs ein – oder fügen sie mit **Strg+V** ein. Läuft der Server auf dem
+   eigenen PC, passt `127.0.0.1:8766`. Mit **Enter** prüft das Spiel zuerst, ob unter der Adresse
+   wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird sie gespeichert.
 3. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN** und bekommt einen **4-stelligen Code**.
 4. **Party beitreten:** Spieler B wählt **PARTY BEITRETEN** und tippt den Code ein. Der Kampf beginnt.
+
+Kopieren und Einfügen: Im Adressfeld gehen **Strg+V** (einfügen), **Strg+C** (kopieren),
+**Strg+X** (ausschneiden) und **Entf** (Feld leeren). Im Warteraum kopiert **Strg+C** den
+Party-Code (zum Verschicken per Chat), bei der Code-Eingabe fügt **Strg+V** ihn ein.
 
 Wer die Party erstellt, boxt links (blaue Hose), wer beitritt, rechts (rote Hose). Für beide gilt:
 A bewegt den eigenen Boxer nach links, D nach rechts. Nach dem Kampf gibt es eine Revanche,
@@ -151,7 +157,8 @@ client/   das Spiel mit Fenster (pygame-ce)
   main.py          Hauptschleife, Fixed Timestep, Smoke-Test
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
   net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
-  multiplayer.py   Verbindung zum Mehrspieler-Server
+  multiplayer.py   Verbindung zum Mehrspieler-Server und Server-Prüfung
+  clipboard.py     Zwischenablage (Strg+C / Strg+V)
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik

@@ -188,13 +188,15 @@ class ServerAddressScene(Scene):
         scale = 2 if len(self.text) < 44 else 1
         font.draw(ui, self.text + cursor, (box.left + 12, box.top + (15 if scale == 2 else 19)),
                   pal.WHITE, scale=scale)
+        # Dunkler Kasten hinter Hinweisen und Meldungen (sonst laufen die Ringseile durch den Text)
+        panel(ui, pygame.Rect(40, 160, UI_WIDTH - 80, 84), border=pal.SLATE)
         if self.check is not None:
             dots = "." * (1 + (self.tick // 20) % 3)
             font.draw(ui, f"PRÜFE SERVER {dots}", (UI_WIDTH // 2, 176), pal.GREEN, scale=2,
                       align="center")
             if self.check_ticks > 5 * config.TICKS_PER_SECOND:
                 font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
-                          (UI_WIDTH // 2, 204), pal.GREY, align="center")
+                          (UI_WIDTH // 2, 212), pal.GREY, align="center")
             font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
             return
         font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
@@ -204,9 +206,9 @@ class ServerAddressScene(Scene):
         font.draw(ui, "BEIM SPEICHERN WIRD GEPRÜFT, OB DER SERVER ERREICHBAR IST.",
                   (UI_WIDTH // 2, 198), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, 224), pal.RED, align="center")
+            font.draw(ui, self.error, (UI_WIDTH // 2, 222), pal.RED, align="center")
         elif self.info:
-            font.draw(ui, self.info, (UI_WIDTH // 2, 224), pal.GREEN, align="center")
+            font.draw(ui, self.info, (UI_WIDTH // 2, 222), pal.GREEN, align="center")
         font.draw(ui, "STRG+V: EINFÜGEN   STRG+C: KOPIEREN   ENTF: LEEREN", (UI_WIDTH // 2, UI_HEIGHT - 40),
                   pal.GREY, align="center")
         font.draw(ui, "ENTER: PRÜFEN UND SPEICHERN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),

@@ -557,7 +557,7 @@ def test_server_answers_plain_web_requests(server_address):
     import urllib.request
     with urllib.request.urlopen(f"http://{server_address}/healthz", timeout=5) as response:
         assert response.status == 200
-        assert "Mehrspieler-Server" in response.read().decode("utf-8")
+        assert response.read().decode("utf-8").strip() == "OK"
 
 
 def test_server_starts_without_game_libraries():

@@ -11,8 +11,13 @@ Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
 
   Spiel -> Server
     {"type": "hello"}                           "Bist du ein KI-im-Ring-Server?" (Prüfung)
-    {"type": "create"}                          Party erstellen
-    {"type": "join", "code": "4821"}            Party beitreten
+    {"type": "create", "mode": "duel",          Party erstellen. mode: "duel" oder "tournament",
+     "public": false, "size": 4,                public: steht sie in der Liste?, size: Turniergröße,
+     "name": "HENRY"}                           name: Name des Spielers
+    {"type": "join", "code": "4821",            Party oder Turnier beitreten
+     "name": "MAX"}
+    {"type": "list"}                            öffentliche Partys und Turniere abfragen
+    {"type": "start_tournament"}                Ersteller startet das Turnier vorzeitig
     {"type": "press", "action": "JAB"}          Taste gedrückt
     {"type": "release", "action": "BLOCK"}      Taste losgelassen
     {"type": "release_all"}                     alle Tasten loslassen (z. B. Menü geöffnet)
@@ -24,7 +29,14 @@ Alle Nachrichten sind JSON-Objekte mit einem Feld "type":
      "version": 1, "parties": 3}
     {"type": "party", "code": "4821", "role": 0}    Party erstellt/beigetreten
                                                     (role 0 = links, 1 = rechts)
-    {"type": "start", "role": 0}                    beide da: der Kampf beginnt
+    {"type": "start", "role": 0,                    ein Kampf beginnt (opponent = Name des
+     "opponent": "MAX", "mode": "duel"}             Gegners; im Turnier zusätzlich "round")
+    {"type": "list", "rooms": [{"code": "4821",     Antwort auf "list"
+      "mode": "duel", "host": "HENRY",
+      "players": 1, "size": 2}]}
+    {"type": "tournament", "state": "running",      Stand des Turniers (Teilnehmer, Turnierbaum,
+     "players": [...], "rounds": [...], ...}        Sieger) – kommt bei jeder Änderung
+    {"type": "forfeit_win"}                         Turnier: der Gegner hat aufgegeben
     {"type": "state", ...}                          Spielzustand eines Ticks (siehe snapshot)
     {"type": "rematch_request"}                     der Gegner möchte eine Revanche
     {"type": "opponent_left"}                       der Gegner ist weg
@@ -39,7 +51,8 @@ from shared.fighter import ACTIONABLE_STATES, STATE_INFO, FighterState, FighterS
 
 CODE_LENGTH = 4
 GAME_ID = "ki-im-ring"       # daran erkennt das Spiel einen passenden Server
-PROTOCOL_VERSION = 1         # wird erhöht, wenn sich die Nachrichten ändern
+PROTOCOL_VERSION = 2         # wird erhöht, wenn sich die Nachrichten ändern
+#   Version 1: Duelle mit Code.   Version 2: öffentliche Partys, Turniere, Spielernamen.
 STAT_NAMES = ("punches_thrown", "punches_landed", "damage_dealt", "damage_taken", "blocks",
               "dodges", "whiffs", "counters", "punches_dodged")
 

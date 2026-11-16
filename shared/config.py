@@ -176,6 +176,10 @@ MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verb
 MULTIPLAYER_CONNECT_TIMEOUT = 75.0
 MULTIPLAYER_MAX_PARTIES = 200             # mehr Partys gleichzeitig nimmt der Server nicht an
 MULTIPLAYER_WAIT_SECONDS = 600            # so lange darf eine Party auf den zweiten Spieler warten
+PLAYER_NAME_LENGTH = 10                   # längster erlaubter Spielername
+TOURNAMENT_SIZES = (4, 8)                 # mögliche Turniergrößen (K.-o.-System)
+TOURNAMENT_BREAK_SECONDS = 8              # Pause zwischen zwei Turnierrunden
+TOURNAMENT_KEEP_SECONDS = 300             # so lange bleibt ein beendetes Turnier noch sichtbar
 
 # ---------------------------------------------------------------------------
 # KI: Beobachtung, Entscheidungen, Lernen

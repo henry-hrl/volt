@@ -1,4 +1,4 @@
-"""Der Mehrspieler-Server: zwei Menschen boxen über das Netzwerk gegeneinander.
+"""Der Mehrspieler-Server: Menschen boxen über das Netzwerk gegeneinander.
 
 Starten:  start_multiplayer_server.bat   (oder: python -m server.multiplayer_server)
 
@@ -9,215 +9,34 @@ Bei einem Hoster wie Render:  Build Command  pip install -r requirements-server.
                               Start Command  python -m server.multiplayer_server
 (der Port kommt dort automatisch aus der Umgebungsvariable PORT).
 
-Ablauf:
-  1. Spieler A wählt "Party erstellen" -> der Server erfindet einen 4-stelligen Code.
-  2. Spieler B wählt "Party beitreten" und tippt den Code ein.
-  3. Der Server startet eine Engine für diese Party und rechnet den Kampf
-     (60 Ticks pro Sekunde). Beide Spiele schicken nur Tastendrücke und bekommen
-     jeden Tick den Spielzustand zurück (siehe shared/netplay.py).
+Diese Datei enthält nur den Netzwerk-Teil:
+  * WebSocket-Verbindungen der Spiele  -> Nachrichten an den PartyManager weitergeben
+  * der Takt: 60-mal pro Sekunde alle Kämpfe weiterrechnen
+  * normale Web-Anfragen (Browser)     -> Webseite mit Live-Statistik (server/website.py)
 
-PartyManager und Party enthalten die ganze Logik und sind ohne Netzwerk testbar.
+Die eigentliche Logik (Partys, Turniere, Kämpfe) steht in server/multiplayer_rooms.py.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import datetime
 import http
 import json
 import logging
 import os
-import random
 import socket
 import sys
 import time
 
 import websockets
 
-from shared import config, netplay
-from shared.actions import Action
-from shared.engine import Engine
-from shared.player_input import PlayerInput
+from server import website
+from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tournament,  # noqa: F401
+                                      log)
+from shared import config
 
 
-def log(text: str) -> None:
-    stamp = datetime.datetime.now().strftime("%H:%M:%S")
-    print(f"[{stamp}] {text}", flush=True)
-
-
-class Player:
-    """Ein verbundenes Spiel. 'send' legt eine Nachricht für diesen Spieler bereit."""
-
-    def __init__(self, send):
-        self.send = send
-        self.party: Party | None = None
-        self.role = 0
-
-
-class Party:
-    """Zwei Spieler, ein Code, eine Engine."""
-
-    def __init__(self, code: str, host: Player):
-        self.code = code
-        self.players: list[Player | None] = [host, None]
-        self.engine: Engine | None = None
-        self.inputs = [PlayerInput(), PlayerInput()]
-        self.rematch = [False, False]
-        self.created = time.monotonic()
-        self.final_sent = False
-
-    @property
-    def full(self) -> bool:
-        return all(self.players)
-
-    def broadcast(self, message: dict) -> None:
-        for player in self.players:
-            if player is not None:
-                player.send(message)
-
-    def start(self) -> None:
-        """Neuer Kampf: frische Engine, alle Tasten "losgelassen"."""
-        self.engine = Engine()
-        self.inputs = [PlayerInput(), PlayerInput()]
-        self.rematch = [False, False]
-        self.final_sent = False
-        for player in self.players:
-            player.send({"type": "start", "role": player.role})
-
-    def tick(self) -> None:
-        """Rechnet einen Tick und schickt den Zustand an beide Spieler."""
-        engine = self.engine
-        if engine is None or self.final_sent:
-            return
-        actions = [self.inputs[i].next_action(engine.fighters[i].can_act) for i in (0, 1)]
-        events = engine.step(*actions)
-        self.broadcast(netplay.snapshot(engine, events))
-        if engine.is_over:
-            self.final_sent = True   # letzter Zustand (mit Statistik) ist raus
-
-
-class PartyManager:
-    """Verwaltet alle Partys und verarbeitet die Nachrichten der Spieler."""
-
-    def __init__(self, seed: int | None = None):
-        self.parties: dict[str, Party] = {}
-        self.rng = random.Random(seed)
-
-    # ------------------------------------------------------------ Nachrichten
-    def handle(self, player: Player, message: dict) -> None:
-        kind = message.get("type") if isinstance(message, dict) else None
-        handler = {
-            "hello": self._hello, "create": self._create, "join": self._join,
-            "press": self._press,
-            "release": self._release, "release_all": self._release_all,
-            "rematch": self._rematch, "leave": self._leave,
-        }.get(kind)
-        if handler is None:
-            player.send({"type": "error", "message": "Unbekannte Nachricht"})
-        else:
-            handler(player, message)
-
-    def _hello(self, player: Player, message: dict) -> None:
-        """Das Spiel prüft, ob hier wirklich ein passender Server läuft."""
-        player.send({"type": "welcome", "game": netplay.GAME_ID,
-                     "version": netplay.PROTOCOL_VERSION, "parties": len(self.parties)})
-
-    def _new_code(self) -> str:
-        while True:
-            code = "".join(self.rng.choice("0123456789") for _ in range(netplay.CODE_LENGTH))
-            if code not in self.parties:
-                return code
-
-    def _create(self, player: Player, message: dict) -> None:
-        if player.party is not None:
-            self._leave(player, message)
-        if len(self.parties) >= config.MULTIPLAYER_MAX_PARTIES:
-            player.send({"type": "error", "message": "Server ist voll"})
-            return
-        party = Party(self._new_code(), player)
-        self.parties[party.code] = party
-        player.party, player.role = party, 0
-        player.send({"type": "party", "code": party.code, "role": 0})
-        log(f"Party {party.code} erstellt ({len(self.parties)} aktiv)")
-
-    def _join(self, player: Player, message: dict) -> None:
-        code = str(message.get("code", ""))
-        party = self.parties.get(code)
-        if party is None:
-            player.send({"type": "error", "message": "Party nicht gefunden"})
-        elif party.full:
-            player.send({"type": "error", "message": "Party ist schon voll"})
-        else:
-            if player.party is not None:
-                self._leave(player, message)
-            party.players[1] = player
-            player.party, player.role = party, 1
-            player.send({"type": "party", "code": party.code, "role": 1})
-            log(f"Party {party.code}: zweiter Spieler ist da, der Kampf beginnt")
-            party.start()
-
-    def _action(self, message: dict) -> Action | None:
-        try:
-            return Action(message.get("action"))
-        except ValueError:
-            return None
-
-    def _press(self, player: Player, message: dict) -> None:
-        action = self._action(message)
-        if player.party and action and action is not Action.NONE:
-            player.party.inputs[player.role].press(action)
-
-    def _release(self, player: Player, message: dict) -> None:
-        action = self._action(message)
-        if player.party and action:
-            player.party.inputs[player.role].release(action)
-
-    def _release_all(self, player: Player, message: dict) -> None:
-        if player.party:
-            player.party.inputs[player.role].clear()
-
-    def _rematch(self, player: Player, message: dict) -> None:
-        party = player.party
-        if party is None or not party.full or party.engine is None or not party.engine.is_over:
-            return
-        party.rematch[player.role] = True
-        if all(party.rematch):
-            log(f"Party {party.code}: Revanche")
-            party.start()
-        else:
-            party.players[1 - player.role].send({"type": "rematch_request"})
-
-    def _leave(self, player: Player, message: dict) -> None:
-        self.disconnect(player)
-
-    def disconnect(self, player: Player) -> None:
-        """Ein Spieler ist weg: Der andere wird informiert, die Party aufgelöst."""
-        party = player.party
-        if party is None:
-            return
-        player.party = None
-        other = party.players[1 - player.role]
-        if other is not None:
-            other.party = None
-            other.send({"type": "opponent_left"})
-        if self.parties.pop(party.code, None) is not None:
-            log(f"Party {party.code} aufgelöst ({len(self.parties)} aktiv)")
-
-    # ------------------------------------------------------------------ Takt
-    def tick_all(self) -> None:
-        now = time.monotonic()
-        for party in list(self.parties.values()):
-            if party.full:
-                party.tick()
-            elif now - party.created > config.MULTIPLAYER_WAIT_SECONDS:
-                party.players[0].send({"type": "error", "message": "Niemand ist beigetreten"})
-                self.disconnect(party.players[0])
-
-
-# ---------------------------------------------------------------------------
-# Netzwerk
-# ---------------------------------------------------------------------------
 async def handle_connection(websocket, manager: PartyManager) -> None:
     outbox: asyncio.Queue = asyncio.Queue()
 
@@ -232,6 +51,7 @@ async def handle_connection(websocket, manager: PartyManager) -> None:
             await websocket.send(json.dumps(await outbox.get(), separators=(",", ":")))
 
     player = Player(send)
+    manager.connect(player)
     writer_task = asyncio.create_task(writer())
     try:
         async for text in websocket:
@@ -244,7 +64,7 @@ async def handle_connection(websocket, manager: PartyManager) -> None:
     except websockets.ConnectionClosed:
         pass
     finally:
-        manager.disconnect(player)
+        manager.drop(player)
         writer_task.cancel()
 
 
@@ -262,6 +82,32 @@ async def ticker(manager: PartyManager) -> None:
         await asyncio.sleep(max(0.0, delay))
 
 
+def answer_web_request(connection, request, manager: PartyManager):
+    """Beantwortet normale Web-Anfragen (Browser, Erreichbarkeits-Prüfung des Hosters).
+    Echte WebSocket-Anfragen der Spiele bekommen None und werden durchgelassen.
+
+        /            die Webseite mit Live-Statistik
+        /api/stats   die Zahlen als JSON (holt sich die Webseite alle 2 Sekunden)
+        /healthz     kurzes "OK" für die Erreichbarkeits-Prüfung
+    """
+    if request.headers.get("Upgrade", "").lower() == "websocket":
+        return None
+    path = request.path.split("?")[0]
+    if path == "/api/stats":
+        body, content_type = json.dumps(manager.live_stats(), ensure_ascii=False), "application/json"
+    elif path == "/healthz":
+        body, content_type = "OK\n", "text/plain"
+    elif path in ("/", "/index.html"):
+        body, content_type = website.render_page(), "text/html"
+    else:
+        return connection.respond(http.HTTPStatus.NOT_FOUND, "Diese Seite gibt es nicht.\n")
+    response = connection.respond(http.HTTPStatus.OK, body)
+    del response.headers["Content-Type"]
+    response.headers["Content-Type"] = f"{content_type}; charset=utf-8"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLAYER_PORT,
                 ready: asyncio.Event | None = None, stop: asyncio.Event | None = None) -> None:
     manager = PartyManager()
@@ -270,19 +116,14 @@ async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLA
     async def handler(websocket):
         await handle_connection(websocket, manager)
 
-    def answer_plain_http(connection, request):
-        """Normale Web-Anfragen (Browser, Erreichbarkeits-Prüfung des Hosters) bekommen ein
-        freundliches "OK". Nur echte WebSocket-Anfragen werden zum Spiel durchgelassen."""
-        if request.headers.get("Upgrade", "").lower() != "websocket":
-            text = f"{config.GAME_TITLE} - Mehrspieler-Server läuft ({len(manager.parties)} Partys)\n"
-            return connection.respond(http.HTTPStatus.OK, text)
-        return None
+    def process_request(connection, request):
+        return answer_web_request(connection, request, manager)
 
     # Hoster prüfen den Port oft mit Anfragen, die keine WebSockets sind – das soll das
     # Protokoll nicht mit Fehlermeldungen füllen.
     logging.getLogger("websockets.server").setLevel(logging.CRITICAL)
     async with websockets.serve(handler, host, port, compression=None, max_size=2048,
-                                process_request=answer_plain_http) as server:
+                                process_request=process_request) as server:
         serve.port = server.sockets[0].getsockname()[1]
         tick_task = asyncio.create_task(ticker(manager))
         if ready is not None:
@@ -326,6 +167,7 @@ def main() -> None:
         print(f"    im selben Netzwerk: {ip}:{args.port}")
     print("  Über das Internet: Port im Router freigeben oder bei einem Hoster (z. B. Render)")
     print("  starten – dort lautet die Adresse dann z. B. mein-server.onrender.com")
+    print(f"  Webseite mit Live-Statistik: http://127.0.0.1:{args.port}/")
     print("  Beenden mit Strg+C")
     try:
         asyncio.run(serve(args.host, args.port))

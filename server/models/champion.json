@@ -1,6 +1,6 @@
 {
  "alpha": 0.1,
- "episodes": 9506,
+ "episodes": 9507,
  "epsilon": 0.03,
  "gamma": 0.9,
  "q": {
@@ -330,10 +330,10 @@
    "STEP_FORWARD": 0.7002884679713621
   },
   "mittel|ausdauer:hoch|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
-   "DUCK": 2.4209281403182414,
+   "DUCK": 2.313874548591869,
    "HOOK": 1.950804530146386,
    "JAB": 2.2093099845589217,
-   "STEP_FORWARD": 2.1687606925331697
+   "STEP_FORWARD": 1.8784357581880997
   },
   "mittel|ausdauer:hoch|gegner:idle|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.3186370341098902,
@@ -898,7 +898,7 @@
   },
   "mittel|ausdauer:mittel|gegner:block|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": 0.14547646785285265,
-   "NONE": 0.24058323815115884,
+   "NONE": -0.16770643572868066,
    "STEP_BACK": 0.12580517832668803
   },
   "mittel|ausdauer:mittel|gegner:block|vorhersage:block|AGGRESSIV": {
@@ -915,7 +915,7 @@
    "STEP_BACK": 0.3072947383171976
   },
   "mittel|ausdauer:mittel|gegner:block|vorhersage:block|ERHOLEN": {
-   "BLOCK": 0.11169299075783369,
+   "BLOCK": 0.12217618311565462,
    "NONE": -0.12581074963372108,
    "STEP_BACK": 0.11071154961715635
   },
@@ -1076,7 +1076,7 @@
   },
   "mittel|ausdauer:mittel|gegner:hitstun|vorhersage:bewegung|KONTER": {
    "HOOK": -0.6462651759374354,
-   "JAB": 0.5932426144438885,
+   "JAB": 1.251906396485901,
    "STEP_FORWARD": -0.09489173349558733
   },
   "mittel|ausdauer:mittel|gegner:hitstun|vorhersage:block|KONTER": {
@@ -1105,27 +1105,27 @@
    "STEP_FORWARD": 2.730851420776961
   },
   "mittel|ausdauer:mittel|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
-   "DUCK": 2.631819471753868,
-   "HOOK": 3.219929528189768,
+   "DUCK": 2.5109178134532755,
+   "HOOK": -0.5020634246292088,
    "JAB": 1.535843380774041,
-   "STEP_FORWARD": 1.3598411849975203
+   "STEP_FORWARD": 1.3778795415632503
   },
   "mittel|ausdauer:mittel|gegner:idle|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.67651123469508,
-   "DUCK": 0.814446685648075,
+   "DUCK": 0.931241995508604,
    "JAB": 0.24388744767065443,
    "NONE": 0.4330431285837705,
    "STEP_BACK": 0.5782106203302737
   },
   "mittel|ausdauer:mittel|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.24548309091455509,
+   "BLOCK": 0.35715669223712887,
    "NONE": 0.08144043761447897,
    "STEP_BACK": 0.1136803471430612
   },
   "mittel|ausdauer:mittel|gegner:idle|vorhersage:block|AGGRESSIV": {
    "DUCK": 2.274569450787242,
    "HOOK": 3.302975460503427,
-   "JAB": 2.625579590842753,
+   "JAB": 2.395702448791674,
    "STEP_FORWARD": 2.397146885925585
   },
   "mittel|ausdauer:mittel|gegner:idle|vorhersage:block|DEFENSIV": {
@@ -1225,7 +1225,7 @@
   },
   "mittel|ausdauer:mittel|gegner:recovery|vorhersage:bewegung|KONTER": {
    "HOOK": -0.30774993574017195,
-   "JAB": 0.6019579223917306,
+   "JAB": 1.0555065727592992,
    "STEP_FORWARD": -2.2112224606528637
   },
   "mittel|ausdauer:mittel|gegner:recovery|vorhersage:block|AGGRESSIV": {
@@ -1304,7 +1304,7 @@
   "mittel|ausdauer:mittel|gegner:startup_haken|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": 1.1977578888363087,
    "HOOK": 1.9643608027839197,
-   "JAB": 3.533200483182238,
+   "JAB": 3.1695955756584486,
    "STEP_FORWARD": 2.5773855012328553
   },
   "mittel|ausdauer:mittel|gegner:startup_haken|vorhersage:bewegung|DEFENSIV": {
@@ -1591,7 +1591,7 @@
    "DUCK": 2.291525980177193,
    "HOOK": 1.8632593228955292,
    "JAB": 6.784516777261185,
-   "STEP_FORWARD": 3.9477045555789116
+   "STEP_FORWARD": 3.5189467270963104
   },
   "mittel|ausdauer:niedrig|gegner:active_haken|vorhersage:bewegung|DEFENSIV": {
    "DUCK": 0.7334403791897028,
@@ -1624,7 +1624,7 @@
   },
   "mittel|ausdauer:niedrig|gegner:active_haken|vorhersage:duck|ERHOLEN": {
    "BLOCK": -0.02736036413702881,
-   "NONE": -0.021072236338218024,
+   "NONE": -0.022635308112302643,
    "STEP_BACK": -0.022056666929215915
   },
   "mittel|ausdauer:niedrig|gegner:active_haken|vorhersage:haken|AGGRESSIV": {
@@ -1678,7 +1678,7 @@
    "STEP_BACK": 1.7179800298517531
   },
   "mittel|ausdauer:niedrig|gegner:active_jab|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.25635854946986847,
+   "BLOCK": -0.2593409901582727,
    "NONE": -0.32555212817683754,
    "STEP_BACK": -0.48827560764303474
   },
@@ -1689,7 +1689,7 @@
    "STEP_FORWARD": 1.3367382933374583
   },
   "mittel|ausdauer:niedrig|gegner:active_jab|vorhersage:block|DEFENSIV": {
-   "BLOCK": 2.661348271569425
+   "BLOCK": 2.612266182748015
   },
   "mittel|ausdauer:niedrig|gegner:active_jab|vorhersage:block|ERHOLEN": {
    "BLOCK": -0.09395599289529252,
@@ -1924,7 +1924,7 @@
   },
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": 1.2212479190385646,
-   "STEP_FORWARD": 1.2156155254278382
+   "STEP_FORWARD": 1.1918182512796047
   },
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.612444161536732,
@@ -1953,8 +1953,8 @@
    "STEP_BACK": -0.08063438756885245
   },
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:duck|AGGRESSIV": {
-   "DUCK": 1.4570341016327966,
-   "STEP_FORWARD": 1.0862697599394475
+   "DUCK": 1.4804962702276037,
+   "STEP_FORWARD": 1.079738884766489
   },
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:duck|DEFENSIV": {
    "BLOCK": 0.42243737584004337,
@@ -1965,7 +1965,7 @@
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:duck|ERHOLEN": {
    "BLOCK": -0.06112901796692316,
    "NONE": -0.13832001560329832,
-   "STEP_BACK": 0.031695620973973104
+   "STEP_BACK": 0.01942260044193401
   },
   "mittel|ausdauer:niedrig|gegner:duck|vorhersage:haken|AGGRESSIV": {
    "DUCK": 2.1566548696368355,
@@ -2012,7 +2012,7 @@
    "STEP_BACK": 0.21076817728827274
   },
   "mittel|ausdauer:niedrig|gegner:hitstun|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.07925554243414351,
+   "BLOCK": 0.0726876400141782,
    "NONE": -0.28757139076325705,
    "STEP_BACK": -0.7992203008191066
   },
@@ -2032,7 +2032,7 @@
    "STEP_FORWARD": 1.1006961777139601
   },
   "mittel|ausdauer:niedrig|gegner:hitstun|vorhersage:duck|ERHOLEN": {
-   "BLOCK": 0.015085020260544849,
+   "BLOCK": -0.10870664106019697,
    "NONE": -0.6653635769551424,
    "STEP_BACK": -0.6723887571306971
   },
@@ -2075,7 +2075,7 @@
    "DUCK": 1.0397492737356182,
    "HOOK": -0.2111157907179771,
    "JAB": 0.9248772114094157,
-   "STEP_FORWARD": 1.0884924803321718
+   "STEP_FORWARD": 1.059873598537705
   },
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.36265364527793365,
@@ -2085,7 +2085,7 @@
    "STEP_BACK": 0.306997012842797
   },
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.1011280191762775,
+   "BLOCK": -0.0488489247086223,
    "NONE": -0.2509803523466237,
    "STEP_BACK": -0.1600414419411724
   },
@@ -2110,7 +2110,7 @@
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:duck|AGGRESSIV": {
    "DUCK": 1.190347446793448,
    "HOOK": -0.70113727666656,
-   "JAB": 1.8796175417565189,
+   "JAB": 1.266094125051227,
    "STEP_FORWARD": 0.9841921819275664
   },
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:duck|DEFENSIV": {
@@ -2119,12 +2119,12 @@
    "JAB": -0.3136138276774882
   },
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:duck|ERHOLEN": {
-   "BLOCK": 0.01223474739237524,
+   "BLOCK": 0.013054797276905197,
    "NONE": -0.13070214318249374,
    "STEP_BACK": -0.6139422922965281
   },
   "mittel|ausdauer:niedrig|gegner:idle|vorhersage:haken|AGGRESSIV": {
-   "DUCK": 2.6957821336391325,
+   "DUCK": 2.7428047507003703,
    "HOOK": 8.714164694830984,
    "JAB": 1.6519850754426662,
    "STEP_FORWARD": 1.998639094879863
@@ -2179,11 +2179,11 @@
   "mittel|ausdauer:niedrig|gegner:recovery|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": -2.1262103657322813,
    "NONE": -0.9570337353773428,
-   "STEP_BACK": -0.5295403963349784
+   "STEP_BACK": -0.38414546249857634
   },
   "mittel|ausdauer:niedrig|gegner:recovery|vorhersage:bewegung|KONTER": {
    "HOOK": 1.8312798539832327,
-   "JAB": 2.1645941772138375,
+   "JAB": 2.880633122158374,
    "STEP_FORWARD": 1.1465364112579446
   },
   "mittel|ausdauer:niedrig|gegner:recovery|vorhersage:block|ERHOLEN": {
@@ -2193,11 +2193,11 @@
   },
   "mittel|ausdauer:niedrig|gegner:recovery|vorhersage:block|KONTER": {
    "HOOK": 5.090821148374844,
-   "JAB": 2.411697092617027,
+   "JAB": 2.3735584317896996,
    "STEP_FORWARD": 1.4063783222650623
   },
   "mittel|ausdauer:niedrig|gegner:recovery|vorhersage:duck|ERHOLEN": {
-   "BLOCK": -0.04078106008784912,
+   "BLOCK": -0.08436158974921226,
    "NONE": -0.42997500819309814,
    "STEP_BACK": -0.4442882811460638
   },
@@ -2240,7 +2240,7 @@
    "DUCK": 1.6411167910834563,
    "HOOK": 3.1963761030207345,
    "JAB": 1.8487837963782459,
-   "STEP_FORWARD": 1.5523904532714927
+   "STEP_FORWARD": 1.8984716762435165
   },
   "mittel|ausdauer:niedrig|gegner:startup_haken|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.6079751360997773,
@@ -2279,7 +2279,7 @@
   },
   "mittel|ausdauer:niedrig|gegner:startup_haken|vorhersage:duck|ERHOLEN": {
    "BLOCK": -0.029691374877200524,
-   "NONE": -0.01167148907814969,
+   "NONE": 0.004153582808429522,
    "STEP_BACK": -0.4554726667887659
   },
   "mittel|ausdauer:niedrig|gegner:startup_haken|vorhersage:haken|AGGRESSIV": {
@@ -2343,9 +2343,9 @@
    "STEP_BACK": 0.2993334614568054
   },
   "mittel|ausdauer:niedrig|gegner:startup_jab|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.14472640720601943,
+   "BLOCK": -0.15332603593770563,
    "NONE": -0.17243906007081403,
-   "STEP_BACK": -0.14856395859503824
+   "STEP_BACK": -0.15567597330721356
   },
   "mittel|ausdauer:niedrig|gegner:startup_jab|vorhersage:block|AGGRESSIV": {
    "DUCK": 1.3627903965800174,
@@ -2398,7 +2398,7 @@
   "mittel|ausdauer:niedrig|gegner:startup_jab|vorhersage:jab|AGGRESSIV": {
    "DUCK": 0.907868927003662,
    "HOOK": -0.5477646542289455,
-   "JAB": 6.460969684159364,
+   "JAB": 5.668812974319145,
    "STEP_FORWARD": 0.844272744698115
   },
   "mittel|ausdauer:niedrig|gegner:startup_jab|vorhersage:jab|DEFENSIV": {
@@ -2755,7 +2755,7 @@
   },
   "nah|ausdauer:hoch|gegner:duck|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": 0.5648728673528456,
-   "STEP_FORWARD": 2.2446095842087326,
+   "STEP_FORWARD": 2.4009686689358367,
    "UPPERCUT": 0.3681025705597196
   },
   "nah|ausdauer:hoch|gegner:duck|vorhersage:bewegung|DEFENSIV": {
@@ -2778,7 +2778,7 @@
   "nah|ausdauer:hoch|gegner:duck|vorhersage:duck|AGGRESSIV": {
    "DUCK": 3.6425280678112015,
    "STEP_FORWARD": 3.5539495375805235,
-   "UPPERCUT": 5.590851067839868
+   "UPPERCUT": 5.154805225868413
   },
   "nah|ausdauer:hoch|gegner:duck|vorhersage:duck|DEFENSIV": {
    "BLOCK": 1.3082267215918697,
@@ -2822,7 +2822,7 @@
   "nah|ausdauer:hoch|gegner:hitstun|vorhersage:bewegung|KONTER": {
    "HOOK": -0.3480088227562177,
    "JAB": -2.5577400698495936,
-   "STEP_FORWARD": 1.14262962477406,
+   "STEP_FORWARD": 1.2788033606757063,
    "UPPERCUT": -0.10743867991050492
   },
   "nah|ausdauer:hoch|gegner:hitstun|vorhersage:block|KONTER": {
@@ -2858,7 +2858,7 @@
   "nah|ausdauer:hoch|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": -0.8263254929214168,
    "HOOK": -2.881851865009992,
-   "JAB": 1.7425286174257328,
+   "JAB": 1.6135548897149241,
    "STEP_FORWARD": 0.36393470669985256,
    "UPPERCUT": 0.845921671464231
   },
@@ -2902,7 +2902,7 @@
    "HOOK": 1.5527133492442577,
    "JAB": 3.3905893212179947,
    "STEP_FORWARD": 3.839350718038689,
-   "UPPERCUT": 5.656991273060237
+   "UPPERCUT": 6.694128811983879
   },
   "nah|ausdauer:hoch|gegner:idle|vorhersage:haken|DEFENSIV": {
    "BLOCK": 1.0488172491921208,
@@ -3050,7 +3050,7 @@
   "nah|ausdauer:hoch|gegner:startup_jab|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": 3.1578145810235996,
    "HOOK": 0.4117628058050349,
-   "JAB": 4.6734348042654545,
+   "JAB": 5.115220538414331,
    "STEP_FORWARD": 3.387232682212871,
    "UPPERCUT": 1.9924354032387215
   },
@@ -3075,7 +3075,7 @@
   "nah|ausdauer:hoch|gegner:startup_jab|vorhersage:duck|AGGRESSIV": {
    "DUCK": 2.2809817406258746,
    "HOOK": 1.867672056095313,
-   "JAB": 5.81154738680592,
+   "JAB": 5.807455082455425,
    "STEP_FORWARD": 1.628002606806723,
    "UPPERCUT": 0.4545747150814944
   },
@@ -3221,7 +3221,7 @@
   },
   "nah|ausdauer:mittel|gegner:active_haken|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": -0.36154007431881313,
-   "NONE": -0.14107814650808112,
+   "NONE": -0.19735131373883769,
    "STEP_BACK": -0.3761637688041226
   },
   "nah|ausdauer:mittel|gegner:active_haken|vorhersage:block|AGGRESSIV": {
@@ -3316,7 +3316,7 @@
    "STEP_BACK": 2.8371985477153934
   },
   "nah|ausdauer:mittel|gegner:active_jab|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.12546884798305907,
+   "BLOCK": -0.13604305955698207,
    "NONE": -0.8523617022541055,
    "STEP_BACK": -3.3084035689382887
   },
@@ -3334,7 +3334,7 @@
    "STEP_BACK": 0.9684997170733003
   },
   "nah|ausdauer:mittel|gegner:active_jab|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.1990244617124512,
+   "BLOCK": 0.037041301158923914,
    "NONE": -0.47637209712723155,
    "STEP_BACK": -0.8297558319695625
   },
@@ -3389,9 +3389,9 @@
    "STEP_BACK": 0.7244147502224476
   },
   "nah|ausdauer:mittel|gegner:active_jab|vorhersage:jab|ERHOLEN": {
-   "BLOCK": -0.5696900914637678,
+   "BLOCK": -0.6102377713639306,
    "NONE": -0.9101551058686778,
-   "STEP_BACK": -0.5752865588502979
+   "STEP_BACK": -0.5027636906943544
   },
   "nah|ausdauer:mittel|gegner:active_jab|vorhersage:uppercut|AGGRESSIV": {
    "HOOK": 1.2704636795916828,
@@ -3497,8 +3497,8 @@
   },
   "nah|ausdauer:mittel|gegner:block|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": 0.15128506822533974,
-   "NONE": 0.8217207831475243,
-   "STEP_BACK": 0.1816310010317689
+   "NONE": -0.5045648415512567,
+   "STEP_BACK": 0.1537751099889555
   },
   "nah|ausdauer:mittel|gegner:block|vorhersage:block|AGGRESSIV": {
    "DUCK": 3.2260243967804096,
@@ -3510,12 +3510,12 @@
   "nah|ausdauer:mittel|gegner:block|vorhersage:block|DEFENSIV": {
    "BLOCK": 0.8535267708317505,
    "DUCK": 0.9381084710144144,
-   "JAB": 1.5769691483121724,
+   "JAB": 2.2151601829511613,
    "NONE": 1.102450667085086,
    "STEP_BACK": 0.5977227272014051
   },
   "nah|ausdauer:mittel|gegner:block|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.003762115233389568,
+   "BLOCK": 0.07411273898522495,
    "NONE": -0.8392759334857823,
    "STEP_BACK": -0.4092663471075821
   },
@@ -3566,7 +3566,7 @@
    "STEP_BACK": 0.9029751249744778
   },
   "nah|ausdauer:mittel|gegner:block|vorhersage:jab|ERHOLEN": {
-   "BLOCK": 0.003020008102220988,
+   "BLOCK": 0.012743196387283932,
    "NONE": -0.24803670447022302,
    "STEP_BACK": -0.4068631246152881
   },
@@ -3683,7 +3683,7 @@
    "STEP_BACK": 1.0292022448507785
   },
   "nah|ausdauer:mittel|gegner:hitstun|vorhersage:bewegung|KONTER": {
-   "HOOK": 3.20191032882437,
+   "HOOK": 2.9122713300020107,
    "JAB": -3.616115450871884,
    "STEP_FORWARD": -1.7730101625852486,
    "UPPERCUT": -1.2205420899417219
@@ -3708,7 +3708,7 @@
   },
   "nah|ausdauer:mittel|gegner:hitstun|vorhersage:jab|KONTER": {
    "HOOK": -2.912218088673589,
-   "JAB": 1.9673603814455232,
+   "JAB": 2.470076283896289,
    "STEP_FORWARD": -3.692455070019559,
    "UPPERCUT": -2.5109633827518554
   },
@@ -3721,7 +3721,7 @@
   "nah|ausdauer:mittel|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": -0.46216447406715355,
    "HOOK": 0.473881116961711,
-   "JAB": 3.327243784392424,
+   "JAB": 4.092890163913067,
    "STEP_FORWARD": 1.3036686883742343,
    "UPPERCUT": 0.7933843201105145
   },
@@ -3733,8 +3733,8 @@
    "STEP_BACK": 0.7612589366220216
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.03973235747622857,
-   "NONE": -0.5062826150022148,
+   "BLOCK": -0.0633886335103863,
+   "NONE": -0.4028705922548811,
    "STEP_BACK": -3.067631680017665
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:block|AGGRESSIV": {
@@ -3745,7 +3745,7 @@
    "UPPERCUT": -0.4772914657599525
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:block|DEFENSIV": {
-   "BLOCK": 2.2026664269481824,
+   "BLOCK": 1.9598772518948178,
    "DUCK": -1.419521673155064,
    "JAB": 0.7055477057868096,
    "NONE": 0.7208950926272328,
@@ -3753,7 +3753,7 @@
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:block|ERHOLEN": {
    "BLOCK": -0.24943312459025443,
-   "NONE": 0.1298005349774157,
+   "NONE": 0.18072668650195622,
    "STEP_BACK": -1.0902625262991448
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:duck|AGGRESSIV": {
@@ -3790,7 +3790,7 @@
    "STEP_BACK": -0.6581833250064152
   },
   "nah|ausdauer:mittel|gegner:idle|vorhersage:haken|ERHOLEN": {
-   "BLOCK": -1.2998376475261029,
+   "BLOCK": -1.1612511740686935,
    "NONE": -3.617232752113189,
    "STEP_BACK": -3.2190172404906434
   },
@@ -3840,7 +3840,7 @@
    "UPPERCUT": 7.396272123140005
   },
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.26962804655034717,
+   "BLOCK": -0.28840629669675144,
    "NONE": -0.9668710184576328,
    "STEP_BACK": -1.0137034562930975
   },
@@ -3854,8 +3854,8 @@
    "DUCK": 3.214117092834556
   },
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.2529847947635842,
-   "NONE": -1.1652998749919947,
+   "BLOCK": 0.14071738388569988,
+   "NONE": -1.0655146427662143,
    "STEP_BACK": -0.6965287369228668
   },
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:block|KONTER": {
@@ -3886,7 +3886,7 @@
    "UPPERCUT": 2.3236730380503223
   },
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:haken|ERHOLEN": {
-   "BLOCK": -1.2143418390607819,
+   "BLOCK": -1.0977956398743427,
    "NONE": -4.32509752332349,
    "STEP_BACK": -4.124145323375591
   },
@@ -3905,7 +3905,7 @@
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:jab|ERHOLEN": {
    "BLOCK": -3.581981328591303,
    "NONE": -2.1855158520001146,
-   "STEP_BACK": -0.9609911212113155
+   "STEP_BACK": -0.9402633513153906
   },
   "nah|ausdauer:mittel|gegner:recovery|vorhersage:jab|KONTER": {
    "HOOK": -4.497463021282507,
@@ -3945,7 +3945,7 @@
    "STEP_BACK": 1.1393500663272913
   },
   "nah|ausdauer:mittel|gegner:startup_haken|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.12853535726084553,
+   "BLOCK": -0.1165651593708839,
    "NONE": -0.6051198171282238,
    "STEP_BACK": -0.2905638695633699
   },
@@ -3988,7 +3988,7 @@
   },
   "nah|ausdauer:mittel|gegner:startup_haken|vorhersage:haken|AGGRESSIV": {
    "DUCK": 4.0389532147484015,
-   "HOOK": 7.759675088443167,
+   "HOOK": 8.171879509193044,
    "JAB": 3.5542426909309355,
    "STEP_FORWARD": 3.985926460155487,
    "UPPERCUT": 4.068005193783999
@@ -4042,7 +4042,7 @@
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:bewegung|AGGRESSIV": {
    "DUCK": 2.215299728594248,
    "HOOK": 1.051851500729702,
-   "JAB": 5.3145741280341845,
+   "JAB": 4.742522112519271,
    "STEP_FORWARD": 2.2417634151062296,
    "UPPERCUT": -3.019950749402089
   },
@@ -4055,15 +4055,15 @@
   },
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": -0.14266251898993,
-   "NONE": -0.07788316346898082,
+   "NONE": -0.14857774692742937,
    "STEP_BACK": -0.19746928514482298
   },
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:block|AGGRESSIV": {
-   "DUCK": 4.779675530581633,
+   "DUCK": 4.7800196490465465,
    "HOOK": 4.706875846561735,
    "JAB": 4.807564633702182,
    "STEP_FORWARD": 4.482375601953891,
-   "UPPERCUT": 4.155320750333653
+   "UPPERCUT": 3.772469492333484
   },
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:block|DEFENSIV": {
    "BLOCK": 1.0084145534320061,
@@ -4075,7 +4075,7 @@
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:block|ERHOLEN": {
    "BLOCK": -0.2148340025816495,
    "NONE": -0.26052626668097817,
-   "STEP_BACK": 0.42400883703998044
+   "STEP_BACK": -0.0031949357087471576
   },
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:duck|AGGRESSIV": {
    "DUCK": 3.632618824694937,
@@ -4130,7 +4130,7 @@
    "STEP_BACK": 1.1235646361397453
   },
   "nah|ausdauer:mittel|gegner:startup_jab|vorhersage:jab|ERHOLEN": {
-   "BLOCK": -0.1483733969322017,
+   "BLOCK": -0.23681389040097506,
    "NONE": -0.3571032801317351,
    "STEP_BACK": -0.37910912747881
   },
@@ -4366,10 +4366,10 @@
   "nah|ausdauer:niedrig|gegner:active_jab|vorhersage:block|DEFENSIV": {
    "JAB": 0.16729625602477982,
    "NONE": 0.6555544640194815,
-   "STEP_BACK": 2.6859024184805524
+   "STEP_BACK": 2.195598941002244
   },
   "nah|ausdauer:niedrig|gegner:active_jab|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.1649189661349864,
+   "BLOCK": -0.12615131258076653,
    "NONE": -0.49459111344938633,
    "STEP_BACK": -0.6353067834328027
   },
@@ -4420,7 +4420,7 @@
    "STEP_BACK": 0.692057621772939
   },
   "nah|ausdauer:niedrig|gegner:active_jab|vorhersage:jab|ERHOLEN": {
-   "BLOCK": -0.22498418532073516,
+   "BLOCK": -0.22173253944009796,
    "NONE": -0.9842783719900801,
    "STEP_BACK": -0.933754437342158
   },
@@ -4501,7 +4501,7 @@
    "STEP_BACK": 0.6668564450571499
   },
   "nah|ausdauer:niedrig|gegner:block|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.20531413595909903,
+   "BLOCK": -0.22932512839173397,
    "NONE": -0.45179625037613547,
    "STEP_BACK": -0.2757131732874058
   },
@@ -4520,7 +4520,7 @@
    "STEP_BACK": 0.37088546435380093
   },
   "nah|ausdauer:niedrig|gegner:block|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.09722532105286698,
+   "BLOCK": -0.1210778874319617,
    "NONE": -1.0356490951431108,
    "STEP_BACK": -1.0658614471916592
   },
@@ -4756,7 +4756,7 @@
    "DUCK": 0.428294478265247,
    "HOOK": -1.7528660147870314,
    "JAB": -2.921911162488177,
-   "STEP_FORWARD": 1.4761277284089969,
+   "STEP_FORWARD": 0.5585534673796008,
    "UPPERCUT": -0.1954679224210505
   },
   "nah|ausdauer:niedrig|gegner:idle|vorhersage:bewegung|DEFENSIV": {
@@ -4767,7 +4767,7 @@
    "STEP_BACK": 0.20677928514648103
   },
   "nah|ausdauer:niedrig|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.559606917863281,
+   "BLOCK": -0.47783238870732647,
    "NONE": -1.1796431424342622,
    "STEP_BACK": -2.3676996527159146
   },
@@ -4809,7 +4809,7 @@
    "STEP_BACK": -0.6485205085423845
   },
   "nah|ausdauer:niedrig|gegner:idle|vorhersage:haken|AGGRESSIV": {
-   "DUCK": 3.517787004723899,
+   "DUCK": 3.2988597998083184,
    "HOOK": 1.5852543467073246,
    "JAB": 2.4353995650719633,
    "STEP_FORWARD": 2.6892047190328054,
@@ -4863,18 +4863,18 @@
    "STEP_BACK": -1.1565570640372325
   },
   "nah|ausdauer:niedrig|gegner:recovery|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": -0.5147371997462024,
+   "BLOCK": -0.47225376397918206,
    "NONE": -1.7492834799837356,
    "STEP_BACK": -1.2022517147989957
   },
   "nah|ausdauer:niedrig|gegner:recovery|vorhersage:bewegung|KONTER": {
-   "HOOK": -0.6075401704127104,
+   "HOOK": -0.5396531545523664,
    "JAB": 0.4464924294333788,
-   "STEP_FORWARD": 1.592485126302051,
-   "UPPERCUT": 0.2456749261971326
+   "STEP_FORWARD": 1.5765602750390304,
+   "UPPERCUT": 0.05262916134110043
   },
   "nah|ausdauer:niedrig|gegner:recovery|vorhersage:block|ERHOLEN": {
-   "BLOCK": -0.28299529700173537,
+   "BLOCK": -0.0014935878423176195,
    "NONE": -1.5201230597654658,
    "STEP_BACK": -0.6273222607790885
   },
@@ -4907,7 +4907,7 @@
    "UPPERCUT": -0.2830237888041361
   },
   "nah|ausdauer:niedrig|gegner:recovery|vorhersage:jab|ERHOLEN": {
-   "BLOCK": -0.3140490420358756,
+   "BLOCK": -0.3289704858094462,
    "NONE": -2.112381971691892,
    "STEP_BACK": -1.4133096727628578
   },
@@ -5056,16 +5056,16 @@
   },
   "nah|ausdauer:niedrig|gegner:startup_jab|vorhersage:block|DEFENSIV": {
    "BLOCK": 0.5007539958192151,
-   "DUCK": 1.9809640485527433,
+   "DUCK": 2.0223889881387174,
    "JAB": 0.04341699941215379
   },
   "nah|ausdauer:niedrig|gegner:startup_jab|vorhersage:block|ERHOLEN": {
    "BLOCK": -0.2624791664325132,
    "NONE": -0.27530050638049186,
-   "STEP_BACK": -0.1984965160703628
+   "STEP_BACK": -0.14281915897254935
   },
   "nah|ausdauer:niedrig|gegner:startup_jab|vorhersage:duck|AGGRESSIV": {
-   "DUCK": 3.604870416337333,
+   "DUCK": 3.4861145923668495,
    "HOOK": 1.1666500240474873,
    "JAB": 1.0628110516046922,
    "STEP_FORWARD": 1.3971532997322504,
@@ -5113,7 +5113,7 @@
   },
   "nah|ausdauer:niedrig|gegner:startup_jab|vorhersage:jab|ERHOLEN": {
    "BLOCK": -0.8599400430570467,
-   "NONE": -0.2319235010756635,
+   "NONE": -0.22006172394194687,
    "STEP_BACK": -0.42310988976093183
   },
   "nah|ausdauer:niedrig|gegner:startup_jab|vorhersage:uppercut|AGGRESSIV": {
@@ -5416,7 +5416,7 @@
    "STEP_BACK": 0.0
   },
   "weit|ausdauer:hoch|gegner:duck|vorhersage:bewegung|AGGRESSIV": {
-   "STEP_FORWARD": 1.7764377430130032
+   "STEP_FORWARD": 1.7621664310623255
   },
   "weit|ausdauer:hoch|gegner:duck|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": -0.9998393277082497,
@@ -5482,7 +5482,7 @@
    "STEP_FORWARD": 1.834691255821681
   },
   "weit|ausdauer:hoch|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
-   "STEP_FORWARD": 1.2987464142151646
+   "STEP_FORWARD": 1.2351608256380922
   },
   "weit|ausdauer:hoch|gegner:idle|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.11750152678575962,
@@ -5767,9 +5767,9 @@
    "STEP_BACK": 0.9773634820347743
   },
   "weit|ausdauer:mittel|gegner:active_jab|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.17272415027189814,
-   "NONE": 0.17520722150307158,
-   "STEP_BACK": 0.16927707405531728
+   "BLOCK": 0.16875703476236026,
+   "NONE": 0.1679473489457798,
+   "STEP_BACK": 0.16574991247169396
   },
   "weit|ausdauer:mittel|gegner:active_jab|vorhersage:block|AGGRESSIV": {
    "STEP_FORWARD": 1.4109992968627627
@@ -6062,7 +6062,7 @@
    "STEP_BACK": 0.3596491549190546
   },
   "weit|ausdauer:mittel|gegner:hitstun|vorhersage:bewegung|KONTER": {
-   "STEP_FORWARD": 1.2638271400749066
+   "STEP_FORWARD": 1.0104338718095145
   },
   "weit|ausdauer:mittel|gegner:hitstun|vorhersage:block|KONTER": {
    "STEP_FORWARD": 0.5129681086557103
@@ -6080,7 +6080,7 @@
    "STEP_FORWARD": 1.4092543953379324
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:bewegung|AGGRESSIV": {
-   "STEP_FORWARD": 0.967978183211477
+   "STEP_FORWARD": 0.30454071829176466
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:bewegung|DEFENSIV": {
    "BLOCK": 0.11189490728962959,
@@ -6088,9 +6088,9 @@
    "STEP_BACK": 0.0688597795761246
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.13845310594521434,
+   "BLOCK": 0.1680850047250183,
    "NONE": 0.07903167713837714,
-   "STEP_BACK": 0.10098709589704585
+   "STEP_BACK": 0.08966722371000832
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:block|AGGRESSIV": {
    "STEP_FORWARD": 0.5731372217311173
@@ -6102,7 +6102,7 @@
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:block|ERHOLEN": {
    "BLOCK": 0.1257296733085627,
-   "NONE": 0.1581994408607279,
+   "NONE": 0.16350868305182864,
    "STEP_BACK": 0.09938356050023571
   },
   "weit|ausdauer:mittel|gegner:idle|vorhersage:duck|AGGRESSIV": {
@@ -6161,9 +6161,9 @@
    "STEP_FORWARD": 1.114778487811696
   },
   "weit|ausdauer:mittel|gegner:recovery|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.13676606549960207,
+   "BLOCK": 0.13460026323207122,
    "NONE": -0.005675775765270945,
-   "STEP_BACK": 0.15633947947053908
+   "STEP_BACK": 0.14740600404099247
   },
   "weit|ausdauer:mittel|gegner:recovery|vorhersage:bewegung|KONTER": {
    "STEP_FORWARD": 0.7997999289620702
@@ -6308,7 +6308,7 @@
   "weit|ausdauer:mittel|gegner:startup_jab|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": 0.11342528933530463,
    "NONE": 0.16429804496921974,
-   "STEP_BACK": 0.1643953067216772
+   "STEP_BACK": 0.16350094957398031
   },
   "weit|ausdauer:mittel|gegner:startup_jab|vorhersage:block|AGGRESSIV": {
    "STEP_FORWARD": 0.9662615344396899
@@ -6473,7 +6473,7 @@
   "weit|ausdauer:niedrig|gegner:active_haken|vorhersage:duck|ERHOLEN": {
    "BLOCK": 0.024280195134596998,
    "NONE": 0.03465995261742745,
-   "STEP_BACK": 0.0701798293549747
+   "STEP_BACK": 0.06045525149775426
   },
   "weit|ausdauer:niedrig|gegner:active_haken|vorhersage:haken|AGGRESSIV": {
    "STEP_FORWARD": 0.48091449799104624
@@ -6626,7 +6626,7 @@
   },
   "weit|ausdauer:niedrig|gegner:block|vorhersage:bewegung|ERHOLEN": {
    "BLOCK": 0.02763024014448879,
-   "NONE": 0.05201633526410492,
+   "NONE": 0.05405573046924158,
    "STEP_BACK": 0.023508866765671925
   },
   "weit|ausdauer:niedrig|gegner:block|vorhersage:block|AGGRESSIV": {
@@ -6650,7 +6650,7 @@
    "STEP_BACK": 0.12196815567208019
   },
   "weit|ausdauer:niedrig|gegner:block|vorhersage:duck|ERHOLEN": {
-   "BLOCK": 0.08045587479496834,
+   "BLOCK": 0.07668952998692044,
    "NONE": 0.06362764677778972,
    "STEP_BACK": 0.06292242764736801
   },
@@ -6677,8 +6677,8 @@
   },
   "weit|ausdauer:niedrig|gegner:block|vorhersage:jab|ERHOLEN": {
    "BLOCK": 0.02173968883703365,
-   "NONE": 0.04378065084131093,
-   "STEP_BACK": 0.04208403691202921
+   "NONE": 0.04121861369495044,
+   "STEP_BACK": 0.04183515637310834
   },
   "weit|ausdauer:niedrig|gegner:block|vorhersage:uppercut|AGGRESSIV": {
    "STEP_FORWARD": 0.6578674362058174
@@ -6723,7 +6723,7 @@
   },
   "weit|ausdauer:niedrig|gegner:duck|vorhersage:duck|ERHOLEN": {
    "BLOCK": 0.0482724748741034,
-   "NONE": 0.07036638718226257,
+   "NONE": 0.0733074136630408,
    "STEP_BACK": 0.04888597171092901
   },
   "weit|ausdauer:niedrig|gegner:duck|vorhersage:haken|AGGRESSIV": {
@@ -6768,7 +6768,7 @@
    "STEP_BACK": 0.016954393829746506
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:bewegung|KONTER": {
-   "STEP_FORWARD": 0.3138446155759601
+   "STEP_FORWARD": 0.38042447724825956
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:block|ERHOLEN": {
    "BLOCK": 0.04555251072450883,
@@ -6792,7 +6792,7 @@
    "STEP_BACK": -0.03436933156510974
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:haken|KONTER": {
-   "STEP_FORWARD": 0.8914485137638923
+   "STEP_FORWARD": 0.9041703807514893
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:jab|ERHOLEN": {
    "BLOCK": 0.02352784826702807,
@@ -6800,7 +6800,7 @@
    "STEP_BACK": 0.05050633801718695
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:jab|KONTER": {
-   "STEP_FORWARD": 0.03367831593750327
+   "STEP_FORWARD": 0.6117977559180958
   },
   "weit|ausdauer:niedrig|gegner:hitstun|vorhersage:uppercut|ERHOLEN": {
    "BLOCK": 0.007824775788615446,
@@ -6819,9 +6819,9 @@
    "STEP_BACK": 0.0785937044162483
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:bewegung|ERHOLEN": {
-   "BLOCK": 0.044410162269542766,
-   "NONE": 0.021706790795758536,
-   "STEP_BACK": 0.03522453796546351
+   "BLOCK": 0.03285177720849677,
+   "NONE": 0.02370781155499776,
+   "STEP_BACK": 0.05880566319342173
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:block|AGGRESSIV": {
    "STEP_FORWARD": 1.0910525451059696
@@ -6846,11 +6846,11 @@
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:duck|ERHOLEN": {
    "BLOCK": 0.025368998837337252,
-   "NONE": 0.0316454851469314,
-   "STEP_BACK": 0.10462782236352591
+   "NONE": 0.0355026609682231,
+   "STEP_BACK": 0.07365311293417934
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:haken|AGGRESSIV": {
-   "STEP_FORWARD": 1.3092506805055262
+   "STEP_FORWARD": 1.4209460044824955
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:haken|DEFENSIV": {
    "BLOCK": 0.17520696718626924,
@@ -6859,7 +6859,7 @@
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:haken|ERHOLEN": {
    "BLOCK": -0.07524897541836616,
-   "NONE": -0.03661780028699295,
+   "NONE": -0.01337127453752181,
    "STEP_BACK": -0.10382350199887204
   },
   "weit|ausdauer:niedrig|gegner:idle|vorhersage:jab|AGGRESSIV": {
@@ -6907,13 +6907,13 @@
   "weit|ausdauer:niedrig|gegner:recovery|vorhersage:duck|ERHOLEN": {
    "BLOCK": 0.03867341661158122,
    "NONE": 0.027689482497620235,
-   "STEP_BACK": 0.05504683056182311
+   "STEP_BACK": 0.05298005761840199
   },
   "weit|ausdauer:niedrig|gegner:recovery|vorhersage:duck|KONTER": {
    "STEP_FORWARD": 0.9274406704170995
   },
   "weit|ausdauer:niedrig|gegner:recovery|vorhersage:haken|ERHOLEN": {
-   "BLOCK": 0.03774884646066524,
+   "BLOCK": 0.026407242865706344,
    "NONE": 0.009708407124822802,
    "STEP_BACK": 0.020348689483266773
   },

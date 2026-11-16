@@ -118,8 +118,11 @@ class ServerCheck:
         for message in self.client.poll():
             kind = message.get("type")
             if kind == "welcome" and message.get("game") == netplay.GAME_ID:
-                if message.get("version") != netplay.PROTOCOL_VERSION:
+                version = message.get("version", 0)
+                if version > netplay.PROTOCOL_VERSION:
                     self._finish(False, "Server und Spiel haben verschiedene Versionen")
+                elif version < netplay.PROTOCOL_VERSION:
+                    self._finish(True, "Server gefunden (ältere Version)")
                 else:
                     self.parties = int(message.get("parties", 0))
                     self._finish(True, "Server gefunden")

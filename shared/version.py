@@ -9,7 +9,7 @@ build_exe.bat fragt beim Bauen der EXE nach der neuen Nummer und schreibt sie hi
 Das Spiel vergleicht seine Nummer mit der des Servers und bietet dann ein Update an.
 """
 
-GAME_VERSION = "1.0.2"
+GAME_VERSION = "1.0.3"
 
 
 def parse_version(text: str) -> tuple[int, ...]:

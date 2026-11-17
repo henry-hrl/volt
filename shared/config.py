@@ -71,7 +71,7 @@ ATTACKS = {
 # Runden
 # ---------------------------------------------------------------------------
 ROUNDS = 3
-ROUND_SECONDS = 60
+ROUND_SECONDS = 45
 INTRO_TICKS = 90           # "RUNDE 1 ... FIGHT!" bevor es losgeht
 ROUND_BREAK_TICKS = 180    # Pause zwischen den Runden (3 Sekunden)
 BREAK_HP_RECOVERY = 0.20       # Anteil der FEHLENDEN HP, der in der Pause zurückkommt
@@ -118,17 +118,20 @@ DIFFICULTIES = {
 # Trainingspläne: Jede Stufe wird EINZELN trainiert (train.bat oder server/trainer.py).
 #   episodes          = Kämpfe beim Neu-Trainieren
 #   continue_episodes = Kämpfe beim Weitertrainieren
-#   curriculum        = (Gegner, Anteil der Kämpfe) in dieser Reihenfolge; "selbst" = Self-Play
+#   curriculum        = (Gegner, Anteil der Kämpfe) in dieser Reihenfolge; "selbst" = Self-Play,
+#                       "adaptiv" = alle Bots gemischt, wer der KI schwerfällt, kommt öfter dran
+#   keep_best         = regelmäßig prüfen und am Ende den BESTEN Zwischenstand behalten
 TRAINING_PLANS = {
     "anfaenger": {"episodes": 500, "continue_episodes": 300,
                   "curriculum": (("zufall", 0.5), ("aggressiv", 0.5))},
     "profi": {"episodes": 2000, "continue_episodes": 800,
               "curriculum": (("zufall", 0.10), ("aggressiv", 0.20), ("defensiv", 0.20),
                              ("dauerfeuer", 0.25), ("ducker", 0.25))},
-    "champion": {"episodes": 5000, "continue_episodes": 1500,
-                 "curriculum": (("zufall", 0.05), ("aggressiv", 0.10), ("defensiv", 0.10),
-                                ("dauerfeuer", 0.12), ("ducker", 0.12), ("reaktiv", 0.11),
-                                ("selbst", 0.40))},
+    # Champion: KEIN Nacheinander (dabei verlernt die KI frühere Gegner) und kein Self-Play
+    # (hat ihn früher schwächer gemacht), sondern lange gemischt gegen alle Bots.
+    "champion": {"episodes": 20000, "continue_episodes": 5000,
+                 "curriculum": (("zufall", 0.02), ("aggressiv", 0.03), ("adaptiv", 0.95)),
+                 "keep_best": True},
 }
 
 # ---------------------------------------------------------------------------

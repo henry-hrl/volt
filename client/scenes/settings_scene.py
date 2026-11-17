@@ -29,10 +29,10 @@ def _draw_background(scene: Scene, world: pygame.Surface) -> None:
 
 class SettingsScene(Scene):
     music = "menu"
-    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "server", "reset", "back")
-    LABELS = {"sound": "EFFEKTE", "music": "MUSIK", "debug_start": "DEBUG BEIM START",
-              "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG", "server": "SERVER",
-              "reset": "STANDARD", "back": "ZURÜCK"}
+    ROWS = ("color", "sound", "music", "debug_start", "debug_size", "keys", "server", "reset")
+    LABELS = {"color": "DEINE FARBE", "sound": "EFFEKTE", "music": "MUSIK",
+              "debug_start": "DEBUG BEIM START", "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG",
+              "server": "SERVER", "reset": "STANDARD"}
     ROW_GAP = 26
 
     def __init__(self, app, selected: int = 0, notice: str = ""):
@@ -59,7 +59,10 @@ class SettingsScene(Scene):
 
     def _change(self, row: str, step: int) -> None:
         s = self.settings
-        if row == "sound":
+        if row == "color":
+            from shared import player_colors
+            s.player_color = player_colors.step(s.player_color, step)
+        elif row == "sound":
             s.sound_volume = round(min(1.0, max(0.0, s.sound_volume + step * 0.1)), 2)
         elif row == "music":
             s.music_volume = round(min(1.0, max(0.0, s.music_volume + step * 0.1)), 2)
@@ -75,8 +78,8 @@ class SettingsScene(Scene):
 
     def _confirm(self, row: str) -> None:
         audio.play("menu_select")
-        if row in ("debug_start", "debug_size"):
-            self._change(row, 1 if row == "debug_start" else 0)
+        if row in ("debug_start", "debug_size", "color"):
+            self._change(row, 0 if row == "debug_size" else 1)
         elif row == "keys":
             self.next_scene = KeybindScene(self.app)
         elif row == "server":
@@ -85,8 +88,6 @@ class SettingsScene(Scene):
         elif row == "reset":
             self.settings.reset()
             self._store()
-        elif row == "back":
-            self._leave()
 
     def _store(self) -> None:
         """Sofort anwenden und speichern."""
@@ -109,7 +110,9 @@ class SettingsScene(Scene):
         s = self.settings
         if row == "server":
             return s.multiplayer_server
+        from shared import player_colors
         values = {
+            "color": player_colors.label(s.player_color),
             "sound": f"{s.sound_volume:.0%}",
             "music": f"{s.music_volume:.0%}",
             "debug_start": "AN" if s.debug_at_start else "AUS",
@@ -125,7 +128,7 @@ class SettingsScene(Scene):
         dim(ui, 150)
         font.draw(ui, "EINSTELLUNGEN", (UI_WIDTH // 2, 16), pal.YELLOW, scale=4, align="center")
         draw_back_button(ui, font)
-        box = pygame.Rect(110, 58, 420, 230)
+        box = pygame.Rect(110, 62, 420, 222)
         panel(ui, box)
         for i, row in enumerate(self.ROWS):
             y = box.top + 14 + i * self.ROW_GAP
@@ -135,6 +138,9 @@ class SettingsScene(Scene):
             font.draw(ui, self.LABELS[row], (box.left + 30, y), color, scale=2)
             value = self.value_text(row)
             scale = 1 if row == "server" and len(value) > 20 else 2
+            if row == "color":       # die Farbe selbst zeigen
+                from shared import player_colors
+                color = player_colors.rgb(self.settings.player_color)
             value_rect = font.draw(ui, value, (box.right - 16, y + (3 if scale == 1 else 0)), color,
                                    scale=scale, align="right")
             option_row_spots(pygame.Rect(box.left + 6, y - 6, box.width - 12, self.ROW_GAP),
@@ -187,16 +193,13 @@ class KeybindScene(Scene):
             self._capture(event.key)
         elif event.key in MENU_UP or event.key in MENU_DOWN:
             step = -1 if event.key in MENU_UP else 1
-            self.selected = (self.selected + step) % (len(self.controls) + 1)
+            self.selected = (self.selected + step) % len(self.controls)
             audio.play("menu_move")
         elif event.key in MENU_CONFIRM:
             audio.play("menu_select")
-            if self.selected == len(self.controls):       # Zeile "ZURÜCK"
-                self.next_scene = SettingsScene(self.app, selected=4)
-            else:
-                self.waiting = True
+            self.waiting = True
         elif event.key in MENU_BACK:
-            self.next_scene = SettingsScene(self.app, selected=4)
+            self.next_scene = SettingsScene(self.app, selected=SettingsScene.ROWS.index("keys"))
 
     def _capture(self, key: int) -> None:
         self.waiting = False
@@ -240,8 +243,7 @@ class KeybindScene(Scene):
             draw_back_button(ui, font)
         box = pygame.Rect(90, 50, 460, 252)
         panel(ui, box)
-        rows = self.controls + ["ZURÜCK"]
-        for i, control in enumerate(rows):
+        for i, control in enumerate(self.controls):
             y = box.top + 10 + i * 20
             if not self.waiting:
                 mouse.add((box.left + 6, y - 2, box.width - 12, 20), hover=lambda i=i: self._select(i))
@@ -249,9 +251,6 @@ class KeybindScene(Scene):
             color = pal.YELLOW if selected else pal.WHITE
             if selected and (self.tick // 15) % 2 == 0:
                 font.draw(ui, ">", (box.left + 10, y + 3), pal.YELLOW)
-            if control == "ZURÜCK":
-                font.draw(ui, "ZURÜCK", (box.left + 24, y + 3), color)
-                continue
             font.draw(ui, self._label(control), (box.left + 24, y + 3), color)
             key_text = "???" if selected and self.waiting else key_label(self.settings.controls[control])
             font.draw(ui, key_text, (box.right - 14, y), pal.ORANGE if selected and self.waiting

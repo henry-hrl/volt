@@ -26,7 +26,7 @@ from client.scenes.base import (MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Men
 from client.scenes.fight_scene import FIGHT_BANNER_TICKS, FightScene, build_key_map, play_sounds
 from client.scenes.result_scene import ResultScene
 from client.settings import valid_address
-from shared import config, netplay
+from shared import config, netplay, player_colors
 from shared.actions import Action
 from shared.engine import Engine, EventKind
 
@@ -88,7 +88,7 @@ class MultiplayerMenuScene(Scene):
     def __init__(self, app, notice: str = ""):
         super().__init__(app)
         self.menu = Menu([("PARTY ERSTELLEN", "create"), ("PARTY BEITRETEN", "join"),
-                          ("NAME ÄNDERN", "name"), ("ZURÜCK", "back")])
+                          ("NAME ÄNDERN", "name")])
         self.notice = notice      # kurze Meldung, z. B. nach erfolgreicher Server-Prüfung
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -101,7 +101,7 @@ class MultiplayerMenuScene(Scene):
             self.next_scene = JoinScene(self.app)
         elif choice == "name":
             self.next_scene = NameScene(self.app)
-        elif choice == "back" or event.key in MENU_BACK:
+        elif event.key in MENU_BACK:
             from client.scenes.menus import TitleScene
             self.next_scene = TitleScene(self.app)
 
@@ -114,8 +114,8 @@ class MultiplayerMenuScene(Scene):
         font.draw(ui, "DUELLE UND TURNIERE ÜBER DAS NETZWERK", (UI_WIDTH // 2, 62), pal.WHITE,
                   align="center")
         draw_back_button(ui, font)
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 140, 80, 280, 106))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 92, self.tick)
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 140, 80, 280, 100))
+        self.menu.draw(ui, font, UI_WIDTH // 2, 94, self.tick, gap=28)
         panel(ui, pygame.Rect(UI_WIDTH // 2 - 160, 196, 320, 62), border=pal.SLATE)
         font.draw(ui, f"DEIN NAME: {self.app.settings.player_name}", (UI_WIDTH // 2, 204), pal.WHITE,
                   align="center")
@@ -132,9 +132,8 @@ class CreatePartyScene(Scene):
     """Party erstellen: Duell oder Turnier, privat oder öffentlich."""
 
     music = "menu"
-    ROWS = ("mode", "public", "size", "create", "back")
-    LABELS = {"mode": "ART", "public": "SICHTBARKEIT", "size": "PLÄTZE", "create": "ERSTELLEN",
-              "back": "ZURÜCK"}
+    ROWS = ("mode", "public", "size", "create")
+    LABELS = {"mode": "ART", "public": "SICHTBARKEIT", "size": "PLÄTZE", "create": "ERSTELLEN"}
 
     def __init__(self, app):
         super().__init__(app)
@@ -157,8 +156,6 @@ class CreatePartyScene(Scene):
             audio.play("menu_select")
             if row == "create":
                 self.next_scene = LobbyScene(self.app, create=dict(self.options))
-            elif row == "back":
-                self.next_scene = MultiplayerMenuScene(self.app)
             else:
                 self._change(row, 1)
         elif key in MENU_BACK:
@@ -214,7 +211,7 @@ class CreatePartyScene(Scene):
         dim(ui, 150)
         font.draw(ui, "PARTY ERSTELLEN", (UI_WIDTH // 2, 16), pal.YELLOW, scale=4, align="center")
         draw_back_button(ui, font)
-        box = pygame.Rect(100, 60, 440, 166)
+        box = pygame.Rect(100, 64, 440, 136)
         panel(ui, box)
         for i, row in enumerate(self.ROWS):
             y = box.top + 16 + i * 29
@@ -247,7 +244,13 @@ class NameScene(Scene):
         super().__init__(app)
         self.first = first             # erster Besuch im Mehrspieler: Name wird abgefragt
         self.text = "" if first and not app.settings.name_chosen else app.settings.player_name
+        self.color = app.settings.player_color   # Spielerfarbe: mit Pfeil links/rechts wählen
         self.error = ""
+
+    def _set_color(self, color: str) -> None:
+        if color != self.color:
+            self.color = color
+            audio.play("menu_move")
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -261,6 +264,8 @@ class NameScene(Scene):
                 self.next_scene = MultiplayerMenuScene(self.app)
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self._save()
+        elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            self._set_color(player_colors.step(self.color, -1 if event.key == pygame.K_LEFT else 1))
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         elif event.key == pygame.K_DELETE:
@@ -281,6 +286,7 @@ class NameScene(Scene):
             return
         settings = self.app.settings
         settings.player_name = netplay.clean_name(self.text)
+        settings.player_color = self.color
         settings.name_chosen = True
         settings.save()
         audio.play("menu_select")
@@ -301,21 +307,43 @@ class NameScene(Scene):
             font.draw(ui, "ÄNDERN KANNST DU IHN SPÄTER IM MEHRSPIELER-MENÜ.", (UI_WIDTH // 2, 88),
                       pal.GREY, align="center")
         draw_back_button(ui, font)
-        draw_button(ui, font, (UI_WIDTH // 2 - 60, 244, 120, 20), "SPEICHERN", enabled=bool(self.text.strip()))
-        box = pygame.Rect(UI_WIDTH // 2 - 150, 106, 300, 54)
+        draw_button(ui, font, (UI_WIDTH // 2 - 60, 272, 120, 20), "SPEICHERN", enabled=bool(self.text.strip()))
+        box = pygame.Rect(UI_WIDTH // 2 - 150, 104, 300, 50)
         panel(ui, box)
         cursor = "_" if (self.tick // 20) % 2 == 0 else " "
-        font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 16), pal.WHITE, scale=3, align="center")
-        info = pygame.Rect(60, 176, UI_WIDTH - 120, 56)
+        font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 14), player_colors.rgb(self.color), scale=3,
+                  align="center")
+        self._draw_colors(ui, 164)
+        info = pygame.Rect(60, 214, UI_WIDTH - 120, 50)
         panel(ui, info, border=pal.SLATE)
         font.draw(ui, f"HÖCHSTENS {config.PLAYER_NAME_LENGTH} ZEICHEN: BUCHSTABEN, ZIFFERN, LEERZEICHEN, - UND _",
-                  (UI_WIDTH // 2, info.top + 10), pal.GREY, align="center")
-        font.draw(ui, "DEIN NAME STEHT IM KAMPF, IM TURNIERBAUM UND BEI ÖFFENTLICHEN PARTYS.",
-                  (UI_WIDTH // 2, info.top + 24), pal.GREY, align="center")
+                  (UI_WIDTH // 2, info.top + 8), pal.GREY, align="center")
+        font.draw(ui, "NAME UND FARBE SIEHT MAN IM KAMPF, IM TURNIERBAUM UND AUF DER WEBSEITE.",
+                  (UI_WIDTH // 2, info.top + 21), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 40), pal.RED, align="center")
-        font.draw(ui, "ENTER: SPEICHERN   ENTF: LEEREN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),
-                  pal.WHITE, align="center")
+            font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 35), pal.RED, align="center")
+        font.draw(ui, "ENTER: SPEICHERN   PFEIL LINKS/RECHTS: FARBE   ENTF: LEEREN   ESC: ABBRECHEN",
+                  (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
+
+    def _draw_colors(self, ui: pygame.Surface, top: int) -> None:
+        """Farbfelder zum Anklicken – die Farbe der Handschuhe und des Namens."""
+        font = self.app.font
+        size, gap = 22, 8
+        width = len(player_colors.KEYS) * (size + gap) - gap
+        left = UI_WIDTH // 2 - width // 2 + 30
+        font.draw(ui, "FARBE:", (left - 14, top + 7), pal.WHITE, align="right")
+        for i, key in enumerate(player_colors.KEYS):
+            rect = pygame.Rect(left + i * (size + gap), top, size, size)
+            chosen = key == self.color
+            pygame.draw.rect(ui, pal.BLACK, rect.inflate(6, 6))
+            pygame.draw.rect(ui, player_colors.rgb(key), rect)
+            pygame.draw.rect(ui, player_colors.shade(key), rect, 2)
+            if chosen:
+                pygame.draw.rect(ui, pal.WHITE, rect.inflate(6, 6), 2)
+            elif mouse.hovered(rect):
+                pygame.draw.rect(ui, pal.SLATE, rect.inflate(6, 6), 1)
+            mouse.add(rect.inflate(6, 6), action=lambda key=key: self._set_color(key))
+        font.draw(ui, player_colors.label(self.color), (left + width + 14, top + 7), player_colors.rgb(self.color))
 
 
 # ---------------------------------------------------------------------------
@@ -682,15 +710,16 @@ class LobbyScene(Scene):
         self.in_party = False
         self.copied_ticks = 0     # zeigt kurz "CODE KOPIERT!"
         name = app.settings.player_name
+        color = app.settings.player_color
         if resume is not None:
             # Schon in der Party (z. B. nach "Gegner entfernen"): nur wieder warten
             self.code, self.role, self.in_party = resume["code"], resume.get("role", 0), True
             self.public = bool(resume.get("public"))
             self.status = "WARTE AUF DEN MITSPIELER ..."
         elif self.joining:
-            self.client.send({"type": "join", "code": code, "name": name})
+            self.client.send({"type": "join", "code": code, "name": name, "color": color})
         else:
-            self.client.send({"type": "create", "name": name, **(create or {})})
+            self.client.send({"type": "create", "name": name, "color": color, **(create or {})})
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -718,7 +747,8 @@ class LobbyScene(Scene):
             elif kind == "start":
                 audio.play("menu_select")
                 self.next_scene = OnlineFightScene(self.app, self.client, message["role"], self.code,
-                                                   opponent=message.get("opponent"))
+                                                   opponent=message.get("opponent"),
+                                                   colors=message.get("colors"))
                 return
             elif kind == "error":
                 self.error = message.get("message", "FEHLER").upper()
@@ -793,8 +823,24 @@ class TournamentScene(Scene):
         self.error = ""
         self.notice = ""
         self.copied_ticks = 0
+        self.watch_choice = 0        # welcher laufende Kampf zum Zuschauen ausgewählt ist
 
     # ---------------------------------------------------------------- Abfragen
+    def watchable(self) -> list[int]:
+        """Laufende Kämpfe der aktuellen Runde, bei denen ich zuschauen kann (nicht mein eigener)."""
+        state = self.state
+        if state.get("state") != "running" or not state.get("rounds"):
+            return []
+        fixtures = state["rounds"][state.get("round", 0)]
+        return [i for i, f in enumerate(fixtures)
+                if f.get("live") and self.me not in (f.get("a"), f.get("b"))]
+
+    def watch(self, index: int) -> None:
+        """Zuschauen: Der Server schickt ab jetzt die Zustände dieses Kampfs."""
+        audio.play("menu_select")
+        self.client.send({"type": "watch", "fixture": index})
+        self.next_scene = SpectateScene(self.app, self.client, self.state, index)
+
     @property
     def me(self) -> str:
         return self.state.get("you", "")
@@ -827,6 +873,15 @@ class TournamentScene(Scene):
             if clipboard.set_text(self.state.get("code", "")):
                 self.copied_ticks = 2 * config.TICKS_PER_SECOND
                 audio.play("menu_select")
+        elif self.state.get("state") == "running" and self.watchable() and \
+                (event.key in MENU_UP or event.key in MENU_DOWN or event.key in MENU_CONFIRM):
+            live = self.watchable()
+            current = live.index(self.watch_choice) if self.watch_choice in live else 0
+            if event.key in MENU_CONFIRM:
+                self.watch(live[current])
+            else:
+                self.watch_choice = live[(current + (-1 if event.key in MENU_UP else 1)) % len(live)]
+                audio.play("menu_move")
         elif event.key in MENU_CONFIRM and self.state.get("state") == "waiting" and self.is_host:
             if len(self.state.get("players", [])) >= 2:
                 self.client.send({"type": "start_tournament"})
@@ -854,7 +909,8 @@ class TournamentScene(Scene):
                                                    self.state.get("code", ""),
                                                    opponent=message.get("opponent"),
                                                    tournament=self.state,
-                                                   round_name=message.get("round", ""))
+                                                   round_name=message.get("round", ""),
+                                                   colors=message.get("colors"))
                 return
             elif kind == "kicked":
                 self.error = "DU WURDEST AUS DEM TURNIER ENTFERNT"
@@ -912,6 +968,9 @@ class TournamentScene(Scene):
                 name = players[slot]
                 color = pal.YELLOW if name == self.me else pal.WHITE
                 suffix = " *" if name == self.state.get("host") else ""
+                swatch = self.state.get("colors", {}).get(name)
+                if swatch:
+                    pygame.draw.rect(ui, player_colors.rgb(swatch), (x - 9, y, 4, 14))
                 text = font.draw(ui, f"{slot + 1}. {name}{suffix}", (x, y), color, scale=2)
                 if self.is_host and name != self.me:     # Ersteller: Teilnehmer entfernen
                     draw_button(ui, font, (text.right + 8, y - 1, 16, 16), "X",
@@ -956,16 +1015,23 @@ class TournamentScene(Scene):
                 mid = (x + box_w // 2 + nx - box_w // 2) // 2
                 pygame.draw.lines(ui, pal.SLATE, False,
                                   [(x + box_w // 2, y), (mid, y), (mid, ny), (nx - box_w // 2, ny)])
+        watchable = self.watchable()
+        choice = self.watch_choice if self.watch_choice in watchable else (watchable or [None])[0]
         for r, fixtures in enumerate(rounds):
-            for fixture, (cx, cy) in zip(fixtures, centers[r]):
-                self._draw_fixture(ui, fixture, pygame.Rect(cx - box_w // 2, cy - box_h // 2, box_w, box_h))
+            for i, (fixture, (cx, cy)) in enumerate(zip(fixtures, centers[r])):
+                box = pygame.Rect(cx - box_w // 2, cy - box_h // 2, box_w, box_h)
+                can_watch = r == self.state.get("round") and i in watchable
+                self._draw_fixture(ui, fixture, box, selected=can_watch and i == choice)
+                if can_watch:      # anklicken = zuschauen
+                    mouse.add(box, hover=lambda i=i: setattr(self, "watch_choice", i),
+                              action=lambda i=i: self.watch(i))
 
-    def _draw_fixture(self, ui: pygame.Surface, fixture: dict, box: pygame.Rect) -> None:
+    def _draw_fixture(self, ui: pygame.Surface, fixture: dict, box: pygame.Rect, selected: bool = False) -> None:
         font = self.app.font
         live = fixture.get("live")
-        border = pal.YELLOW if live and (self.tick // 15) % 2 == 0 else pal.SLATE
-        pygame.draw.rect(ui, pal.BLACK, box)
-        pygame.draw.rect(ui, border, box, 1)
+        border = pal.YELLOW if live and (selected or (self.tick // 15) % 2 == 0) else pal.SLATE
+        pygame.draw.rect(ui, pal.NIGHT if selected else pal.BLACK, box)
+        pygame.draw.rect(ui, border, box, 2 if selected else 1)
         pygame.draw.line(ui, pal.NIGHT, (box.left + 2, box.centery), (box.right - 3, box.centery))
         for slot, key in enumerate(("a", "b")):
             name = fixture.get(key)
@@ -980,8 +1046,12 @@ class TournamentScene(Scene):
                 color = pal.WHITE
             if name == self.me:
                 color = pal.YELLOW if not fixture.get("decided") or fixture.get("winner") == key else pal.ORANGE
-            font.draw(ui, name, (box.left + 6, y), color, scale=2, shadow=None)
-        note = "LÄUFT" if live else fixture.get("note", "")
+            # kleiner Streifen in der Spielerfarbe (wie Handschuhe und Name im Kampf)
+            swatch = self.state.get("colors", {}).get(name)
+            if swatch:
+                pygame.draw.rect(ui, player_colors.rgb(swatch), (box.left + 4, y + 1, 3, 12))
+            font.draw(ui, name, (box.left + 10, y), color, scale=2, shadow=None)
+        note = ("ZUSCHAUEN" if selected else "LÄUFT") if live else fixture.get("note", "")
         if note and note != "FREILOS":
             font.draw(ui, note, (box.right - 5, box.top + 16), pal.YELLOW if live else pal.GREY,
                       align="right", shadow=None)
@@ -998,8 +1068,12 @@ class TournamentScene(Scene):
         seconds = self.seconds_to_next_round()
         if state.get("next_in") and seconds > 0:
             text, color = f"NÄCHSTE RUNDE IN {seconds}", pal.GREEN
+        elif self.watchable():
+            out = "DU BIST AUSGESCHIEDEN - " if not self.still_in() else ""
+            text = f"{out}LAUFENDEN KAMPF ANKLICKEN (ODER ENTER) ZUM LIVE-ZUSCHAUEN"
+            color = pal.ORANGE if out else pal.GREEN
         elif not self.still_in():
-            text, color = "DU BIST AUSGESCHIEDEN - DU KANNST WEITER ZUSCHAUEN", pal.ORANGE
+            text, color = "DU BIST AUSGESCHIEDEN - WARTE AUF DEN NÄCHSTEN KAMPF ZUM ZUSCHAUEN", pal.ORANGE
         else:
             text, color = "DIE ANDEREN KÄMPFE LAUFEN NOCH ...", pal.GREEN
         font.draw(ui, text, (UI_WIDTH // 2, 302), color, align="center")
@@ -1013,9 +1087,15 @@ class OnlineFightScene(FightScene):
     debug_available = False
 
     def __init__(self, app, client: MultiplayerClient, role: int, code: str,
-                 opponent: str | None = None, tournament: dict | None = None, round_name: str = ""):
+                 opponent: str | None = None, tournament: dict | None = None, round_name: str = "",
+                 colors: list | None = None):
         Scene.__init__(self, app)            # bewusst NICHT FightScene.__init__ (keine KI nötig)
         self.client = client
+        # Spielerfarben (schickt der Server, links/rechts); färben Handschuhe, Hose und Namen
+        left, right = player_colors.resolve(*(colors or ("blau", "rot"))[:2])
+        self.color_keys = (left, right)
+        self.skins = (player_colors.skin_name("player", left), player_colors.skin_name("player2", right))
+        self.colors = (player_colors.rgb(left), player_colors.rgb(right))
         self.role = role                     # 0 = ich bin links, 1 = ich bin rechts
         self.code = code
         self.opponent = opponent             # Name des Gegners (ältere Server schicken keinen)
@@ -1104,9 +1184,14 @@ class OnlineFightScene(FightScene):
             self.end_timer += 1
             if self.end_timer >= (config.KO_SCENE_DELAY_TICKS if self.engine.result_reason != "PUNKTE"
                                   else 120):
-                self.next_scene = OnlineResultScene(self.app, self.engine, self.names, self.client,
+                self._fight_over()
+
+    def _fight_over(self) -> None:
+        """Der Kampf ist vorbei (und der K.O. war kurz zu sehen): weiter zum Ergebnis."""
+        self.next_scene = OnlineResultScene(self.app, self.engine, self.names, self.client,
                                                     self.role, self.code, tournament=self.tournament,
-                                                    opponent_wants=self.opponent_wants_rematch)
+                                                    opponent_wants=self.opponent_wants_rematch,
+                                                    skins=self.skins, colors=self.colors)
 
     def _handle_message(self, message: dict) -> None:
         kind = message.get("type")
@@ -1158,6 +1243,90 @@ class OnlineFightScene(FightScene):
 
 
 # ---------------------------------------------------------------------------
+class SpectateScene(OnlineFightScene):
+    """Live zuschauen bei einem Turnierkampf – z. B. nachdem man ausgeschieden ist.
+    Man sieht den Kampf genau wie die Boxer (der Server schickt dieselben Zustände), drückt aber
+    nichts. ESC (oder der Knopf) führt zurück zum Turnierbaum; beginnt der eigene Kampf, geht es
+    direkt dorthin."""
+
+    mouse_enabled = True
+
+    def __init__(self, app, client: MultiplayerClient, tournament: dict, fixture_index: int):
+        rounds = tournament.get("rounds") or [[{}]]
+        fixtures = rounds[min(tournament.get("round", 0), len(rounds) - 1)]
+        fixture = fixtures[fixture_index] if fixture_index < len(fixtures) else {}
+        self.watch_names = (fixture.get("a") or "?", fixture.get("b") or "?")
+        colors = tournament.get("colors", {})
+        super().__init__(app, client, role=0, code=tournament.get("code", ""), tournament=tournament,
+                         colors=[colors.get(name, default) for name, default
+                                 in zip(self.watch_names, ("blau", "rot"))])
+        self.fixture_index = fixture_index
+        self.notice_to_bracket = True
+
+    @property
+    def names(self) -> tuple[str, str]:
+        return self.watch_names
+
+    @property
+    def status_text(self) -> str:
+        return f"LIVE - TURNIER {self.code} - DU SCHAUST ZU"
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.KEYDOWN and (event.key in MENU_BACK or event.key in MENU_CONFIRM):
+            self._back()
+
+    def _back(self, notice: str = "") -> None:
+        self.client.send({"type": "unwatch"})
+        scene = TournamentScene(self.app, self.client, self.tournament)
+        scene.notice = notice
+        self.next_scene = scene
+
+    def _fight_over(self) -> None:
+        winner = self.engine.winner
+        notice = f"{self.watch_names[winner]} HAT GEWONNEN" if winner is not None else "UNENTSCHIEDEN"
+        self._back(notice)
+
+    def _leave_after_notice(self) -> None:
+        self._back()
+
+    def _handle_message(self, message: dict) -> None:
+        kind = message.get("type")
+        if kind == "watching":
+            self.watch_names = tuple(message.get("names", self.watch_names))
+            left, right = player_colors.resolve(*(message.get("colors") or self.color_keys))
+            self.color_keys = (left, right)
+            self.skins = (player_colors.skin_name("player", left), player_colors.skin_name("player2", right))
+            self.colors = (player_colors.rgb(left), player_colors.rgb(right))
+        elif kind == "start":                   # mein eigener Kampf beginnt
+            audio.play("bell")
+            self.next_scene = OnlineFightScene(self.app, self.client, message["role"], self.code,
+                                               opponent=message.get("opponent"), tournament=self.tournament,
+                                               round_name=message.get("round", ""),
+                                               colors=message.get("colors"))
+        elif kind == "tournament":
+            self.tournament = message
+            fixtures = (message.get("rounds") or [[]])[message.get("round", 0)] if message.get("rounds") else []
+            fixture = fixtures[self.fixture_index] if self.fixture_index < len(fixtures) else None
+            if fixture and fixture.get("decided") and not self.engine.is_over:
+                self._back("DER KAMPF WURDE OHNE K.O. ENTSCHIEDEN (AUFGABE)")
+        elif kind == "error":
+            self._back(message.get("message", "FEHLER").upper())
+        elif kind != "forfeit_win":
+            super()._handle_message(message)
+
+    def draw_ui(self, ui: pygame.Surface) -> None:
+        super().draw_ui(ui)
+        font = self.app.font
+        if self.notice:
+            return
+        draw_back_button(ui, font, "< TURNIERBAUM", pos=(8, UI_HEIGHT - 50))
+        live = "LIVE" if (self.tick // 30) % 2 == 0 else ""
+        box = pygame.Rect(UI_WIDTH // 2 - 70, 64, 140, 16)
+        pygame.draw.rect(ui, pal.BLACK, box)
+        font.draw(ui, f"{live:4}  ZUSCHAUER", (box.centerx, box.top + 5), pal.RED, align="center")
+
+
+# ---------------------------------------------------------------------------
 class OnlineResultScene(ResultScene):
     """Ergebnis eines Online-Kampfs.
     Duell:   Revanche (wenn beide wollen) oder Party verlassen.
@@ -1167,8 +1336,8 @@ class OnlineResultScene(ResultScene):
     AUTO_CONTINUE_TICKS = 6 * config.TICKS_PER_SECOND
 
     def __init__(self, app, engine: Engine, names, client: MultiplayerClient, role: int, code: str,
-                 tournament: dict | None = None, opponent_wants: bool = False):
-        super().__init__(app, engine, names)
+                 tournament: dict | None = None, opponent_wants: bool = False, skins=None, colors=None):
+        super().__init__(app, engine, names, skins, colors)
         self.client, self.role, self.code = client, role, code
         self.tournament = tournament
         self.my_index = role
@@ -1226,7 +1395,7 @@ class OnlineResultScene(ResultScene):
                 self.next_scene = OnlineFightScene(
                     self.app, self.client, message["role"], self.code,
                     opponent=message.get("opponent"), tournament=self.tournament,
-                    round_name=message.get("round", ""))
+                    round_name=message.get("round", ""), colors=message.get("colors"))
                 return
             if kind == "tournament":
                 self.tournament = message

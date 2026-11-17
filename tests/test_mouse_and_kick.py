@@ -103,10 +103,14 @@ def test_settings_value_is_changed_by_clicking_left_or_right(app):
     scene = SettingsScene(app)
     draw(scene)
     before = app.settings.sound_volume
-    click(scene, spot_with_keys([pygame.K_RIGHT]))   # erste Zeile (EFFEKTE): rechte Hälfte
+    rights = [s for s in mouse.spots() if s.keys == (pygame.K_RIGHT,)]
+    lefts = [s for s in mouse.spots() if s.keys == (pygame.K_LEFT,)]
+    click(scene, rights[0])                          # erste Zeile: Farbe weiter
+    assert app.settings.player_color == "rot"
+    click(scene, rights[1])                          # zweite Zeile (EFFEKTE): rechte Hälfte
     assert app.settings.sound_volume == pytest.approx(before + 0.1)
     draw(scene)
-    click(scene, spot_with_keys([pygame.K_LEFT]))
+    click(scene, lefts[1])
     assert app.settings.sound_volume == pytest.approx(before)
 
 
@@ -199,7 +203,8 @@ def test_join_scene_has_code_and_public_list(app):
     client.inbox.append({"type": "list", "rooms": ROOMS})
     draw(scene)
     key(scene, pygame.K_RETURN)                       # kein Code: ausgewählte Party aus der Liste
-    assert client.sent[-1] == {"type": "join", "code": "1111", "name": app.settings.player_name}
+    assert client.sent[-1] == {"type": "join", "code": "1111", "name": app.settings.player_name,
+                              "color": "blau"}
 
     client = FakeClient()
     scene = JoinScene(app, client=client)

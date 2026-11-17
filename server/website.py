@@ -4,7 +4,9 @@ Wer die Adresse des Servers im Browser öffnet, sieht diese Seite. Sie benutzt d
 16-Farben-Palette und dieselbe 5x7-Pixel-Schrift wie das Spiel (die Zeichen kommen aus
 shared/pixel_glyphs.py und werden im Browser als kleine Rechtecke gezeichnet).
 
-Die Zahlen sind live: Ein kleines Skript fragt alle zwei Sekunden /api/stats ab.
+Die Zahlen sind live: Ein kleines Skript fragt jede Sekunde /api/stats ab. Zu sehen sind
+laufende Kämpfe (Lebens- und Ausdauerbalken, Runde, Uhr), Turnierbäume und ein Verlauf der
+letzten Kämpfe mit Statistik (anklicken klappt die Zahlen auf).
 Die Seite ist eine einzige Datei ohne fremde Bibliotheken oder Schriften.
 """
 
@@ -85,6 +87,34 @@ PAGE = r"""<!doctype html>
   .button .px svg { filter: none; }
   .how strong { color: var(--white); font-weight: normal; }
   footer { margin-top: 30px; color: var(--slate); text-align: center; }
+  /* Live-Kämpfe */
+  .live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .live-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fighter { display: grid; grid-template-columns: 12px 1fr; gap: 4px 10px; align-items: center; margin-top: 12px; }
+  .swatch { width: 12px; height: 34px; border: 2px solid var(--black); outline: 1px solid var(--slate); }
+  .fighter-name { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .bar { height: 12px; background: var(--night); border: 2px solid var(--black); position: relative; margin-top: 4px; }
+  .bar.small { height: 7px; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--red); transition: width .4s steps(6); }
+  .bar.small > i { background: var(--yellow); }
+  .watchers { margin-top: 10px; color: var(--grey); }
+  /* Turnierbaum */
+  .bracket { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 4px; }
+  .bracket .col-wrap { display: flex; flex-direction: column; min-width: 180px; }
+  .bracket .col { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+  .bracket .col-title { color: var(--grey); margin-bottom: 4px; }
+  .fixture { border: 2px solid var(--slate); background: var(--black); padding: 6px 8px; }
+  .fixture.live { border-color: var(--yellow); }
+  .fixture .slot { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+  .fixture .slot i { width: 4px; height: 14px; display: inline-block; }
+  .tournament + .tournament { margin-top: 12px; }
+  .t-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  /* Verlauf */
+  .history tr.row { cursor: pointer; }
+  .history tr.row:hover td, .history tr.row:focus-visible td { background: var(--night); outline: none; }
+  .history tr.details td { padding: 4px 0 16px; border-bottom: 2px solid var(--slate); }
+  .stats { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 22px; justify-content: start; }
+  .vs { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   @media (prefers-reduced-motion: reduce) { .lamp { animation: none; } }
 </style>
 </head>
@@ -108,6 +138,15 @@ PAGE = r"""<!doctype html>
     <div class="label"><span class="px" data-scale="2">Turniere</span></div></div>
 </div>
 
+<h2><span class="px" data-scale="3" data-color="yellow">Live-Kämpfe</span></h2>
+<div class="live-grid" id="live"></div>
+<div class="panel quiet empty" id="live-empty"><span class="px" data-scale="2">Gerade läuft kein Kampf. Sobald ein Duell oder Turnier beginnt, siehst du es hier live.</span></div>
+
+<div id="tournaments-area" hidden>
+<h2><span class="px" data-scale="3" data-color="yellow">Turniere</span></h2>
+<div id="tournaments-live"></div>
+</div>
+
 <h2><span class="px" data-scale="3" data-color="yellow">Öffentliche Partys</span></h2>
 <div class="panel">
   <div class="scroll"><table id="rooms" hidden>
@@ -120,6 +159,27 @@ PAGE = r"""<!doctype html>
     <tbody id="rooms-body"></tbody>
   </table></div>
   <div class="empty" id="rooms-empty"><span class="px" data-scale="2">Gerade wartet keine öffentliche Party. Erstelle eine im Spiel!</span></div>
+</div>
+
+<h2><span class="px" data-scale="3" data-color="yellow">Verlauf</span></h2>
+<div class="panel quiet">
+  <div class="scroll"><table class="history" id="history" hidden>
+    <thead><tr>
+      <th><span class="px" data-scale="2">Zeit</span></th>
+      <th><span class="px" data-scale="2">Art</span></th>
+      <th><span class="px" data-scale="2">Kampf</span></th>
+      <th><span class="px" data-scale="2">Sieger</span></th>
+      <th><span class="px" data-scale="2">Wie</span></th>
+      <th><span class="px" data-scale="2">Dauer</span></th>
+    </tr></thead>
+    <tbody id="history-body"></tbody>
+  </table></div>
+  <div class="empty" id="history-empty"><span class="px" data-scale="2">Noch keine Kämpfe seit dem Start des Servers.</span></div>
+  <div class="empty" id="history-hint" hidden><span class="px" data-scale="2" data-color="slate">Kampf anklicken: Statistik der beiden Boxer</span></div>
+</div>
+<div id="tournament-history-area" hidden>
+<h2><span class="px" data-scale="3" data-color="yellow">Beendete Turniere</span></h2>
+<div id="tournament-history"></div>
 </div>
 
 <h2><span class="px" data-scale="3" data-color="yellow">Seit dem Start des Servers</span></h2>
@@ -153,7 +213,7 @@ PAGE = r"""<!doctype html>
 <h2><span class="px" data-scale="3" data-color="yellow">So spielst du mit</span></h2>
 <div class="panel quiet how">
   <div><span class="px" data-scale="2">0. Spiel herunterladen (oben) und starten</span></div>
-  <div><span class="px" data-scale="2">1. Im Spiel: Mehrspieler - Server ändern</span></div>
+  <div><span class="px" data-scale="2">1. Im Spiel: Einstellungen - Server</span></div>
   <div><span class="px" data-scale="2" data-color="white" id="address">2. Adresse eintragen</span></div>
   <div><span class="px" data-scale="2">3. Party erstellen oder einer öffentlichen Party beitreten</span></div>
 </div>
@@ -217,6 +277,204 @@ function uptime(seconds) {
   return Math.floor(seconds / 86400) + " T " + Math.floor(seconds % 86400 / 3600) + " h";
 }
 
+// Spielerfarben aus dem Spiel -> Farben der Seite (shared/player_colors.py)
+const PLAYER = {blau: "blue", rot: "red", gruen: "green", gelb: "yellow", orange: "orange", weiss: "white"};
+const REASONS = {KO: "K.O.", PUNKTE: "Punkte", AUFGABE: "Aufgabe", "DOPPEL-KO": "Doppel-K.O."};
+const PHASES = {INTRO: "Gleich geht es los", ROUND_BREAK: "Rundenpause", MATCH_OVER: "Vorbei"};
+
+function el(tag, className) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  return element;
+}
+
+function px(text, scale, color) {
+  const span = el("span", "px");
+  span.dataset.scale = String(scale || 2);
+  if (color) span.dataset.color = color;
+  setText(span, text);
+  return span;
+}
+
+function clock(seconds) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function title(match) {
+  if (match.mode === "tournament") return "Turnier " + match.code + (match.round_name ? " - " + match.round_name : "");
+  return "Duell " + match.code;
+}
+
+// --------------------------------------------------------------- Live-Kämpfe
+const liveCards = new Map();
+
+function liveCard(match) {
+  const card = el("div", "panel live-card");
+  const head = el("div", "live-head");
+  const name = px(title(match), 2, "yellow");
+  const time = px("", 2, "white");
+  head.append(name, time);
+  card.append(head);
+  const fighters = [0, 1].map(index => {
+    const row = el("div", "fighter");
+    const swatch = el("div", "swatch");
+    const right = el("div");
+    const top = el("div", "fighter-name");
+    const label = px(match.names[index], 2, PLAYER[match.colors[index]] || "white");
+    const hits = px("", 2, "grey");
+    top.append(label, hits);
+    const hp = el("div", "bar"); const hpFill = el("i"); hp.append(hpFill);
+    const stamina = el("div", "bar small"); const staminaFill = el("i"); stamina.append(staminaFill);
+    right.append(top, hp, stamina);
+    row.append(swatch, right);
+    card.append(row);
+    return {swatch, hits, hpFill, staminaFill};
+  });
+  const watchers = px("", 2, "grey");
+  const footer = el("div", "watchers"); footer.append(watchers);
+  card.append(footer);
+  return {card, time, fighters, watchers};
+}
+
+function updateCard(view, match) {
+  const phase = PHASES[match.phase];
+  setText(view.time, "Runde " + match.round + "/" + match.rounds + "   " + (phase || clock(match.seconds_left)));
+  view.fighters.forEach((fighter, index) => {
+    fighter.swatch.style.background = COLORS[PLAYER[match.colors[index]]] || COLORS.white;
+    setText(fighter.hits, match.hits[index] + " Treffer");
+    fighter.hpFill.style.width = Math.max(0, 100 * match.hp[index] / match.max_hp) + "%";
+    fighter.staminaFill.style.width = Math.max(0, 100 * match.stamina[index] / match.max_stamina) + "%";
+  });
+  setText(view.watchers, match.spectators ? match.spectators + " im Spiel schauen zu" : "Live");
+}
+
+function showLive(matches) {
+  const box = document.getElementById("live");
+  const keys = matches.map(m => m.code + "|" + m.names.join("|") + "|" + m.round_name);
+  for (const key of [...liveCards.keys()]) if (!keys.includes(key)) liveCards.delete(key);
+  matches.forEach((match, index) => {
+    if (!liveCards.has(keys[index])) liveCards.set(keys[index], liveCard(match));
+    updateCard(liveCards.get(keys[index]), match);
+  });
+  const cards = keys.map(key => liveCards.get(key).card);
+  if (cards.some((card, index) => box.children[index] !== card) || box.children.length !== cards.length) {
+    box.replaceChildren(...cards);
+  }
+  document.getElementById("live-empty").hidden = matches.length > 0;
+}
+
+// --------------------------------------------------------------- Turnierbaum
+function bracket(tournament) {
+  const wrap = el("div", "bracket");
+  const colors = tournament.colors || {};
+  const names = {1: "Finale", 2: "Halbfinale", 4: "Viertelfinale"};
+  (tournament.rounds || []).forEach((fixtures, round) => {
+    const outer = el("div", "col-wrap");
+    const heading = el("div", "col-title");
+    heading.append(px(names[fixtures.length] || "Runde " + (round + 1), 2, "grey"));
+    const column = el("div", "col");
+    outer.append(heading, column);
+    fixtures.forEach(fixture => {
+      const box = el("div", "fixture" + (fixture.live ? " live" : ""));
+      ["a", "b"].forEach(key => {
+        const slot = el("div", "slot");
+        const name = fixture[key];
+        const mark = el("i");
+        mark.style.background = name && colors[name] ? COLORS[PLAYER[colors[name]]] : "transparent";
+        let color = name ? (PLAYER[colors[name]] || "white") : "slate";
+        if (fixture.decided && fixture.winner && fixture.winner !== key) color = "slate";
+        const text = name || (fixture.decided ? "Freilos" : "?");
+        slot.append(mark, px(text + (fixture.decided && fixture.winner === key ? " *" : ""), 2, color));
+        box.append(slot);
+      });
+      const note = fixture.live ? "Läuft" : (fixture.note && fixture.note !== "FREILOS" ? fixture.note : "");
+      if (note) box.append(px(note, 1, fixture.live ? "yellow" : "grey"));
+      column.append(box);
+    });
+    wrap.append(outer);
+  });
+  return wrap;
+}
+
+function tournamentPanel(tournament, finished) {
+  const panel = el("div", "panel tournament" + (finished ? " quiet" : ""));
+  const head = el("div", "t-head");
+  const state = tournament.state === "finished"
+    ? "Sieger: " + (tournament.champion || "-") : "Läuft - " + tournament.players.length + " Spieler";
+  head.append(px("Turnier " + tournament.code + (tournament.time ? " - " + tournament.time : ""), 2, "yellow"),
+              px(state, 2, tournament.state === "finished" ? (PLAYER[(tournament.colors || {})[tournament.champion]] || "green") : "green"));
+  panel.append(head, bracket(tournament));
+  return panel;
+}
+
+let lastTournaments = "";
+function showTournaments(live, done) {
+  const text = JSON.stringify([live, done]);
+  if (text === lastTournaments) return;
+  lastTournaments = text;
+  document.getElementById("tournaments-live").replaceChildren(...live.map(t => tournamentPanel(t, false)));
+  document.getElementById("tournaments-area").hidden = live.length === 0;
+  document.getElementById("tournament-history").replaceChildren(...done.map(t => tournamentPanel(t, true)));
+  document.getElementById("tournament-history-area").hidden = done.length === 0;
+}
+
+// --------------------------------------------------------------- Verlauf
+const opened = new Set();
+let lastHistory = "";
+
+function statsTable(entry) {
+  const grid = el("div", "stats");
+  grid.append(px("", 2), px(entry.names[0], 2, PLAYER[entry.colors[0]]), px(entry.names[1], 2, PLAYER[entry.colors[1]]));
+  const rows = [["Treffer", "landed"], ["Schläge", "thrown"], ["Trefferquote", "accuracy", "%"],
+                ["Schaden", "damage"], ["Konter", "counters"], ["Geblockt", "blocks"],
+                ["Ausgewichen", "dodges"], ["Leben am Ende", "hp"]];
+  rows.forEach(([label, key, unit]) => {
+    grid.append(px(label, 2, "grey"),
+                px(entry.stats[0][key] + (unit || ""), 2, "white"),
+                px(entry.stats[1][key] + (unit || ""), 2, "white"));
+  });
+  return grid;
+}
+
+function showHistory(history) {
+  const text = JSON.stringify(history);
+  if (text === lastHistory) return;
+  lastHistory = text;
+  const body = document.getElementById("history-body");
+  const rows = [];
+  history.forEach(entry => {
+    const key = [entry.time, entry.code, entry.names.join("|"), entry.seconds].join("|");
+    const row = el("tr", "row");
+    row.tabIndex = 0;
+    const fight = el("td");
+    const vs = el("span", "vs");
+    vs.append(px(entry.names[0], 2, PLAYER[entry.colors[0]]), px("gegen", 2, "grey"),
+              px(entry.names[1], 2, PLAYER[entry.colors[1]]));
+    fight.append(vs);
+    const winner = entry.winner === null || entry.winner === undefined ? "Unentschieden" : entry.names[entry.winner];
+    const winnerColor = entry.winner === null || entry.winner === undefined ? "grey" : PLAYER[entry.colors[entry.winner]];
+    row.append(cell(entry.time, "grey"),
+               cell(entry.mode === "tournament" ? (entry.round_name || "Turnier") : "Duell",
+                    entry.mode === "tournament" ? "orange" : "blue"),
+               fight, cell(winner, winnerColor), cell(REASONS[entry.reason] || entry.reason),
+               cell(clock(entry.seconds)));
+    const details = el("tr", "details");
+    const td = el("td"); td.colSpan = 6; td.append(statsTable(entry)); details.append(td);
+    details.hidden = !opened.has(key);
+    const toggle = () => {
+      details.hidden = !details.hidden;
+      if (details.hidden) opened.delete(key); else opened.add(key);
+    };
+    row.addEventListener("click", toggle);
+    row.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); } });
+    rows.push(row, details);
+  });
+  body.replaceChildren(...rows);
+  document.getElementById("history").hidden = history.length === 0;
+  document.getElementById("history-empty").hidden = history.length > 0;
+  document.getElementById("history-hint").hidden = history.length === 0;
+}
+
 function show(stats) {
   for (const key of ["players_online", "matches_running", "duels", "tournaments", "matches_played",
                      "tournaments_finished", "peak_players"]) {
@@ -234,6 +492,9 @@ function show(stats) {
   }));
   document.getElementById("rooms").hidden = stats.public_rooms.length === 0;
   document.getElementById("rooms-empty").hidden = stats.public_rooms.length > 0;
+  showLive(stats.live_matches || []);
+  showTournaments(stats.live_tournaments || [], stats.tournament_history || []);
+  showHistory(stats.history || []);
 }
 
 function setStatus(online) {
@@ -266,7 +527,7 @@ async function loadDownload() {
 
 refresh();
 loadDownload();
-setInterval(refresh, 2000);
+setInterval(refresh, 1000);
 </script>
 </body>
 </html>

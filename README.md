@@ -126,7 +126,10 @@ steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis si
 - *Turnier:* K.-o.-System mit 4 oder 8 Plätzen. Es startet von selbst, wenn alle Plätze besetzt
   sind; der Ersteller kann es mit Enter auch früher starten (ab 2 Spielern, freie Plätze werden
   zu Freilosen). Der **Turnierbaum** zeigt alle Paarungen und Ergebnisse live. Wer verliert,
-  scheidet aus und kann weiter zuschauen; zwischen den Runden sind 8 Sekunden Pause. Bei einem
+  scheidet aus und kann **live zuschauen**: einen laufenden Kampf im Turnierbaum anklicken (oder
+  Enter, W/S wählt den Kampf) – man sieht ihn genau wie die Boxer, ESC führt zurück zum Baum.
+  Beginnt der eigene nächste Kampf, geht es automatisch dorthin. Zwischen den Runden sind
+  8 Sekunden Pause. Bei einem
   Unentschieden kommt weiter, wer mehr Lebenspunkte hat. Wer das Turnier verlässt, gibt auf –
   der Gegner kommt kampflos weiter.
 
@@ -134,7 +137,14 @@ Kopieren und Einfügen: Im Adressfeld gehen **Strg+V** (einfügen), **Strg+C** (
 **Strg+X** (ausschneiden) und **Entf** (Feld leeren). Im Warteraum kopiert **Strg+C** den
 Party-Code (zum Verschicken per Chat), bei der Code-Eingabe fügt **Strg+V** ihn ein.
 
-Wer die Party erstellt, boxt links (blaue Hose), wer beitritt, rechts (rote Hose). Für beide gilt:
+**Spielerfarben:** Jeder wählt eine Farbe (beim Namen im Mehrspieler oder in den Einstellungen
+unter **DEINE FARBE**: Blau, Rot, Grün, Gelb, Orange, Weiß). Sie färbt **Handschuhe und Hose** des
+eigenen Boxers und erscheint **beim Namen** – im Kampf, im Ergebnis, im Turnierbaum und auf der
+Webseite. Wählen beide Gegner dieselbe Farbe, bekommt der rechte automatisch eine andere.
+Auch gegen die KI boxt man in seiner Farbe (Volt hat gelbe Handschuhe; wer Gelb wählt, gegen den
+nimmt Volt eine andere Farbe).
+
+Wer die Party erstellt, boxt links, wer beitritt, rechts. Für beide gilt:
 A bewegt den eigenen Boxer nach links, D nach rechts. Nach dem Kampf gibt es eine Revanche,
 wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf läuft dabei weiter).
 
@@ -165,9 +175,19 @@ Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt all
 **Die Webseite des Servers:** Öffnet man die Adresse des Servers im Browser (lokal
 `http://127.0.0.1:8766/`, bei Render `https://mein-server.onrender.com`), sieht man eine Seite im
 Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift – mit **Live-Statistik**:
-Spieler online, laufende Kämpfe, Partys und Turniere, die Liste der öffentlichen Partys sowie
-Kämpfe, K.-o.-Quote, beendete Turniere und Laufzeit seit dem Start. Die Zahlen aktualisieren sich
-alle 2 Sekunden (`/api/stats` liefert sie als JSON). Code: `server/website.py`.
+
+- **Live-Kämpfe:** jedes laufende Duell und jeder Turnierkampf mit Namen in Spielerfarbe,
+  Lebens- und Ausdauerbalken, Runde, Rundenuhr, Treffern und Zahl der Zuschauer im Spiel.
+- **Turniere:** der Turnierbaum laufender Turniere (wer weiter ist, wer läuft, Ergebnisse).
+- **Verlauf:** die letzten 40 Kämpfe (Zeit, Art, wer gegen wen, Sieger, K.O./Punkte/Aufgabe,
+  Dauer). Ein Klick auf einen Kampf klappt die Statistik beider Boxer auf (Treffer, Schläge,
+  Trefferquote, Schaden, Konter, Geblockt, Ausgewichen, Leben am Ende). Darunter die
+  **beendeten Turniere** mit Sieger und komplettem Turnierbaum.
+- Dazu Spieler online, öffentliche Partys, Kämpfe, K.-o.-Quote, Rekord und Laufzeit.
+
+Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es als JSON). Der Verlauf liegt nur im
+Speicher: Startet der Server neu (bei Render z. B. nach einem Deploy), beginnt er leer.
+Code: `server/website.py`.
 
 **Wie es technisch funktioniert** (`server/multiplayer_rooms.py`, `shared/netplay.py`): Der Server
 rechnet jeden Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
@@ -187,7 +207,7 @@ WARTEN → LÄUFT (Runde für Runde) → BEENDET.
 | Leertaste (halten) | Blocken (wenig Schaden, kostet Ausdauer) |
 | F1 | DEBUG-Ansicht ein/aus (siehe unten) |
 | F11 | Vollbild |
-| Esc | Pause-Menü (Weiter / Aufgeben / Beenden) |
+| Esc | Pause-Menü (Weiter / Aufgeben / Beenden); im Titelmenü zweimal Esc = Spiel beenden |
 | M | Ton an/aus |
 | W/S + Enter | In Menüs auswählen und bestätigen |
 
@@ -210,7 +230,7 @@ ein Klick löst dieselbe Taste aus wie die Tastatur (`client/mouse.py`).
   Ohne genug Ausdauer sind Schläge halb so stark und langsamer.
 - **Blocken** kostet halb so viel Ausdauer wie der Schlag des Gegners. Reicht die Ausdauer nicht mehr,
   bricht die Deckung („DECKUNG WEG!“) und der Schlag trifft voll.
-- **3 Runden à 60 Sekunden.** K.O. beendet den Kampf sofort, sonst gewinnt, wer mehr Schaden verursacht hat.
+- **3 Runden à 45 Sekunden.** K.O. beendet den Kampf sofort, sonst gewinnt, wer mehr Schaden verursacht hat.
 
 Alle Zahlen (Schaden, Phasenlängen, Reichweiten, Ausdauer, Rundenlänge) stehen in `shared/config.py`.
 
@@ -227,6 +247,7 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   netplay.py     Nachrichtenformate Spiel <-> Mehrspieler-Server
   version.py     Versionsnummer des Spiels (setzt build_exe.bat)
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
+  player_colors.py die Spielerfarben (Handschuhe, Hose, Name)
   pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI
@@ -255,7 +276,7 @@ client/   das Spiel mit Fenster (pygame-ce)
                    charts.py (Diagramme im Pixel-Stil)
 server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
-  trainer.py       Self-Play-Training mit Curriculum, CSV-Protokoll und Lernkurve
+  trainer.py       Training mit Curriculum (adaptiv / Self-Play), bester Stand, CSV und Lernkurve
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
@@ -355,12 +376,19 @@ mit ihrer eigenen Reaktionszeit. Das Training läuft ohne Fenster, so schnell de
 |---|---|---|
 | Anfänger | 500 / 300 | Zufall → Aggressiv |
 | Profi | 2000 / 800 | Zufall → Aggressiv → Defensiv → Dauerfeuer → Ducker |
-| Champion | 5000 / 1500 | Zufall → Aggressiv → Defensiv → Dauerfeuer → Ducker → Reaktiv → **Self-Play** |
+| Champion | 20000 / 5000 | Zufall → Aggressiv → **adaptiv** (alle Bots gemischt, schwere öfter) |
 
 - **Neu anfangen** überschreibt nur das Modell der gewählten Stufe.
 - **Weitertrainieren** baut auf dem vorhandenen Modell auf (beim Champion auch auf dem, was er live
-  gegen dich gelernt hat): gemischt gegen alle Bots seines Lehrplans, beim Champion Self-Play.
-- **Alle drei** trainiert Anfänger, Profi und Champion nacheinander (ca. 25 Minuten).
+  gegen dich gelernt hat): gemischt gegen alle Bots seines Lehrplans, beim Champion adaptiv.
+- **Alle drei** trainiert Anfänger, Profi und Champion nacheinander (gut eine Stunde).
+
+**Warum der Champion so trainiert wird:** Früher lernte er die Bots nacheinander und zum Schluss
+gegen sich selbst (Self-Play). Dabei *verlernte* er die früheren Gegner wieder – am Ende war er
+gegen Dauerfeuer, Reaktiv und Ducker schwächer als der Profi. Jetzt kämpft er fast die ganze Zeit
+**gemischt gegen alle Bots**; gegen wen er zuletzt oft verloren hat, der kommt öfter dran
+(„adaptiv“). Alle 1000 Kämpfe wird geprüft, wie stark er ist (Durchschnitt und schwächstes
+Ergebnis gegen alle Bots), und am Ende wird der **beste Zwischenstand** behalten.
 
 Die Bots: *Zufall* (macht irgendwas), *Aggressiv* (geht nach vorne), *Defensiv* (blockt, duckt,
 kontert), *Dauerfeuer* (schlägt fast immer denselben Schlag), *Ducker* (duckt sich ständig, kontert

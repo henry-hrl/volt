@@ -10,7 +10,8 @@ und wird mit ihrer eigenen Reaktionszeit trainiert (siehe config.TRAINING_PLANS)
 
     anfaenger – kurz, nur gegen leichte Bots
     profi     – mittel lang, gegen alle Bots außer dem Reaktiv-Bot
-    champion  – lang, gegen alle Bots und zum Schluss gegen frühere Versionen von sich selbst
+    champion  – sehr lang, gegen alle Bots gemischt ("adaptiv": schwere Gegner öfter);
+                regelmäßige Prüfung, am Ende wird der beste Zwischenstand behalten
 
 Die Bots im Lehrplan:
     zufall      – macht irgendwas
@@ -20,6 +21,7 @@ Die Bots im Lehrplan:
     ducker      – duckt sich ständig, schlägt mit dem Uppercut zurück
     reaktiv     – weicht aus und kontert wie ein geübter Mensch
     selbst      – Self-Play gegen eingefrorene frühere Versionen, gemischt mit allen Bots
+    adaptiv     – alle Bots gemischt; gegen wen die KI zuletzt oft verloren hat, der kommt öfter
 
 Pro Stufe entstehen: server/logs/training_<stufe>.csv (eine Zeile pro Kampf),
 server/logs/lernkurve_<stufe>.png und ein Eintrag in server/logs/training_summary.json.
@@ -50,6 +52,10 @@ CHECKPOINT_EVERY = 250                       # so oft wird eine Version für Sel
 POOL_SIZE = 5                                # so viele frühere Versionen sind mögliche Gegner
 BOT_SHARE_IN_SELF_PLAY = 0.3                 # im Self-Play manchmal gegen Bots (nichts verlernen)
 PRINT_EVERY = 100
+ADAPTIVE_WINDOW = 80                         # so viele letzte Kämpfe pro Bot zählen für "adaptiv"
+BEST_CHECK_EVERY = 1000                      # so oft wird bei "keep_best" geprüft
+BEST_CHECK_MATCHES = 16                      # Kämpfe pro Bot bei dieser Prüfung
+BEST_CHECK_SEED = 50_000                     # andere Kämpfe als bei der Schlussprüfung
 CSV_FIELDS = ["episode", "phase", "gegner", "ergebnis", "grund", "belohnung", "ticks", "epsilon",
               "zustaende"]
 STUFEN = tuple(config.DIFFICULTIES)
@@ -82,8 +88,10 @@ def build_phases(stufe: str, total: int, continue_training: bool) -> list[Phase]
     """Teilt die Kämpfe nach dem Lehrplan der Stufe auf die Phasen auf."""
     curriculum = config.TRAINING_PLANS[stufe]["curriculum"]
     if continue_training:
-        has_self_play = any(name == "selbst" for name, _ in curriculum)
-        return [Phase("selbst" if has_self_play else "gemischt", total)]
+        names = [name for name, _ in curriculum]
+        if "adaptiv" in names:
+            return [Phase("adaptiv", total)]
+        return [Phase("selbst" if "selbst" in names else "gemischt", total)]
     phases = [Phase(name, max(1, round(total * share))) for name, share in curriculum]
     phases[-1].episodes = max(1, total - sum(p.episodes for p in phases[:-1]))
     return phases
@@ -101,6 +109,7 @@ class Trainer:
         self.pool: list[QAgent] = []     # eingefrorene frühere Versionen (Self-Play-Gegner)
         self.done = 0
         self.recent: list[tuple[str, float]] = []  # (Ergebnis, Belohnung) der letzten Kämpfe
+        self.results_by_bot: dict[str, list[int]] = {}  # 1 = Sieg, 0 = sonst (für "adaptiv")
         self.started = time.perf_counter()
 
     def epsilon(self) -> float:
@@ -118,10 +127,23 @@ class Trainer:
     def _bot(self, name: str):
         return name, BOT_TYPES[name](seed=self.rng.randrange(10**9))
 
+    def win_rate(self, bot: str) -> float:
+        results = self.results_by_bot.get(bot, [])
+        return sum(results) / len(results) if results else 0.5
+
+    def adaptive_bot(self):
+        """Alle Bots gemischt – je öfter die KI zuletzt gegen einen verloren hat, desto öfter
+        kommt er dran (aber jeder bleibt dabei, damit nichts verlernt wird)."""
+        bots = list(BOT_TYPES)
+        weights = [0.2 + (1.0 - self.win_rate(bot)) for bot in bots]
+        return self._bot(self.rng.choices(bots, weights)[0])
+
     def opponent_for(self, phase: str):
         """Wählt den Gegner für die nächste Episode."""
         if phase in BOT_TYPES:
             return self._bot(phase)
+        if phase == "adaptiv":
+            return self.adaptive_bot()
         bots = plan_bots(self.stufe) or list(BOT_TYPES)
         if phase == "gemischt" or not self.pool or self.rng.random() < BOT_SHARE_IN_SELF_PLAY:
             return self._bot(self.rng.choice(bots))
@@ -135,6 +157,10 @@ class Trainer:
                         learning=True)
         engine = play_match(opponent, learner)
         outcome = outcome_for(engine, 1)
+        if opponent_name in BOT_TYPES:
+            results = self.results_by_bot.setdefault(opponent_name, [])
+            results.append(int(outcome == "sieg"))
+            del results[:-ADAPTIVE_WINDOW]
         self.done += 1
         self.recent = (self.recent + [(outcome, learner.match_reward)])[-PRINT_EVERY:]
         writer.writerow([self.agent.episodes, phase, opponent_name, outcome, engine.result_reason,
@@ -162,6 +188,14 @@ def save_model(agent: QAgent, stufe: str) -> None:
     snapshot.epsilon = config.DIFFICULTIES[stufe]["epsilon"]
     snapshot.save(model_path(stufe))
     print(f"  >> Stufe '{stufe}' gespeichert ({agent.episodes} Trainingskämpfe)", flush=True)
+
+
+def check_strength(agent: QAgent, reaction_ticks: int, matches: int = BEST_CHECK_MATCHES) -> float:
+    """Wie gut ist die KI gerade? Mittel aus Durchschnitt und schwächstem Ergebnis gegen alle Bots
+    (so zählt auch, dass sie gegen KEINEN Bot schlecht ist)."""
+    rates = [evaluate(agent, bot, episodes=matches, seed=BEST_CHECK_SEED, reaction_ticks=reaction_ticks)
+             for bot in BOT_TYPES]
+    return (sum(rates) / len(rates) + min(rates)) / 2
 
 
 def load_summaries() -> dict:
@@ -197,11 +231,21 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
         writer = csv.writer(file)
         if mode == "w":
             writer.writerow(CSV_FIELDS)
+        best: tuple[float, dict] | None = None      # (Stärke, Modell) des besten Zwischenstands
         for phase in phases:
             print(f"--- {stufe}: Phase '{phase.name}', {phase.episodes} Kämpfe ---", flush=True)
             for _ in range(phase.episodes):
                 trainer.run_episode(phase.name, writer)
+                if plan.get("keep_best") and (trainer.done % BEST_CHECK_EVERY == 0 or trainer.done == total):
+                    strength = check_strength(agent, trainer.reaction_ticks)
+                    marker = ""
+                    if best is None or strength > best[0]:
+                        best, marker = (strength, agent.to_dict()), "  <- bester Stand"
+                    print(f"  Prüfung nach {trainer.done} Kämpfen: Stärke {strength:.0%}{marker}", flush=True)
             file.flush()
+    if best is not None and best[1]["episodes"] != agent.episodes:
+        print(f"Behalte den besten Zwischenstand ({best[1]['episodes']} Kämpfe, Stärke {best[0]:.0%})")
+        agent = QAgent.from_dict(best[1])
     save_model(agent, stufe)
 
     print("Prüfe die fertige KI (ohne Zufall, ohne Lernen) ...", flush=True)

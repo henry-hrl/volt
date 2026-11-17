@@ -19,10 +19,14 @@ class ResultScene(Scene):
     skins = SKINS      # welche Boxer links/rechts gezeichnet werden
     my_index = 0       # auf welcher Seite "ich" stehe (für SIEG / NIEDERLAGE)
 
-    def __init__(self, app, engine: Engine, names: tuple[str, str]):
+    def __init__(self, app, engine: Engine, names: tuple[str, str], skins: tuple | None = None,
+                 colors: tuple | None = None):
         super().__init__(app)
         self.engine = engine
         self.names = names
+        if skins is not None:
+            self.skins = skins            # eingefärbte Boxer wie im Kampf
+        self.colors = colors or (pal.PLAYER_COLOR, pal.AI_COLOR)
         self.menu = Menu([("REVANCHE", "rematch"), ("HAUPTMENÜ", "menu")])
 
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -94,8 +98,8 @@ class ResultScene(Scene):
         table = pygame.Rect(UI_WIDTH // 2 - 130, 70, 260, 182)
         panel(ui, table)
         left_x, mid_x, right_x = table.left + 40, table.centerx, table.right - 40
-        font.draw(ui, self.names[0], (left_x, 80), pal.PLAYER_COLOR, scale=2, align="center")
-        font.draw(ui, self.names[1], (right_x, 80), pal.AI_COLOR, scale=2, align="center")
+        font.draw(ui, self.names[0], (left_x, 80), self.colors[0], scale=2, align="center")
+        font.draw(ui, self.names[1], (right_x, 80), self.colors[1], scale=2, align="center")
         y = 104
         for label, left, right in self.table_rows():
             font.draw(ui, label, (mid_x, y), pal.GREY, align="center")

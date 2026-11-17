@@ -104,13 +104,15 @@ class Menu:
 # ---------------------------------------------------------------------------
 # Bausteine für die Maus: Knöpfe und Einstellungszeilen
 def draw_button(ui, font, rect, label: str, keys=(pygame.K_RETURN,), action=None,
-                enabled: bool = True, scale: int = 1) -> pygame.Rect:
+                enabled: bool = True, scale: int = 1, border: int = 1) -> pygame.Rect:
     """Ein Knopf zum Anklicken. Ein Klick löst 'keys' aus (oder ruft 'action' auf)."""
     from client.render import palette as pal
     rect = pygame.Rect(rect)
     hot = enabled and mouse.hovered(rect)
     pygame.draw.rect(ui, pal.NIGHT if hot else pal.BLACK, rect)
-    pygame.draw.rect(ui, pal.YELLOW if hot else pal.SLATE if not enabled else pal.WHITE, rect, 1)
+    pygame.draw.rect(ui, pal.YELLOW if hot else pal.SLATE if not enabled else pal.WHITE, rect, border)
+    if border > 1:                      # doppelter Rahmen wie bei den Menü-Kästen
+        pygame.draw.rect(ui, pal.PURPLE, rect.inflate(-2 * border - 2, -2 * border - 2), 1)
     color = pal.SLATE if not enabled else pal.YELLOW if hot else pal.WHITE
     font.draw(ui, label, (rect.centerx, rect.centery - 7 * scale // 2), color, scale=scale,
               align="center")
@@ -120,9 +122,9 @@ def draw_button(ui, font, rect, label: str, keys=(pygame.K_RETURN,), action=None
 
 
 def draw_back_button(ui, font, label: str = "< ZURÜCK", pos=(8, 8)) -> pygame.Rect:
-    """Kleiner Knopf oben links; ein Klick wirkt wie ESC."""
-    width = font.render(label).get_width() + 14
-    return draw_button(ui, font, (pos[0], pos[1], width, 15), label, keys=(pygame.K_ESCAPE,))
+    """Der EINE Zurück-Knopf oben links (umrandet); ein Klick wirkt wie ESC."""
+    width = font.render(label).get_width() + 20
+    return draw_button(ui, font, (pos[0], pos[1], width, 19), label, keys=(pygame.K_ESCAPE,), border=2)
 
 
 def option_row_spots(row: pygame.Rect, value: pygame.Rect | None, select) -> None:

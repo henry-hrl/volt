@@ -21,13 +21,15 @@ import random
 import time
 from dataclasses import dataclass
 
-from shared import config, netplay
+from shared import config, netplay, player_colors
 from shared.actions import Action
 from shared.engine import Engine
 from shared.netplay import clean_name
 from shared.player_input import PlayerInput
 
 ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}
+HISTORY_SIZE = 40          # so viele vergangene Kämpfe zeigt die Webseite im Verlauf
+TOURNAMENT_HISTORY_SIZE = 10
 
 
 def log(text: str) -> None:
@@ -41,8 +43,10 @@ class Player:
     def __init__(self, send):
         self.send = send
         self.name = "SPIELER"
+        self.color = player_colors.DEFAULT                 # Spielerfarbe (Handschuhe + Name)
         self.room: Party | Tournament | None = None   # Party oder Turnier, in dem er gerade ist
         self.match: Match | None = None                # der Kampf, in dem er gerade boxt
+        self.watching: Match | None = None             # der Kampf, bei dem er zuschaut (Turnier)
         self.role = 0                                  # 0 = links, 1 = rechts
 
     @property
@@ -53,15 +57,22 @@ class Player:
 class Match:
     """Ein Kampf: Der Server rechnet die Engine und schickt beiden jeden Tick den Zustand."""
 
-    def __init__(self, players: list[Player], info: dict):
+    def __init__(self, players: list[Player], info: dict, code: str = ""):
         self.players = players
+        self.code = code                  # Party- oder Turnier-Code (für die Webseite)
+        self.info = dict(info)            # z. B. {"mode": "tournament", "round": "FINALE"}
+        self.names = [p.name for p in players]   # bleiben stehen, auch wenn jemand geht
+        self.colors = list(player_colors.resolve(players[0].color, players[1].color))
+        self.spectators: list[Player] = []        # Zuschauer (z. B. Ausgeschiedene im Turnier)
         self.engine = Engine()
         self.inputs = [PlayerInput(), PlayerInput()]
         self.finished = False             # letzter Zustand (mit Statistik) ist verschickt
         self.forfeit_winner: int | None = None   # gesetzt, wenn einer aufgegeben hat
         for role, player in enumerate(players):
+            stop_watching(player)                 # wer selbst boxt, schaut nicht mehr zu
             player.match, player.role = self, role
-            player.send({"type": "start", "role": role, "opponent": players[1 - role].name, **info})
+            player.send({"type": "start", "role": role, "opponent": players[1 - role].name,
+                         "colors": self.colors, **info})
 
     def tick(self) -> None:
         if self.finished:
@@ -73,6 +84,9 @@ class Match:
         for player in self.players:
             if player.match is self:
                 player.send(message)
+        for spectator in self.spectators:
+            if spectator.watching is self:
+                spectator.send(message)
         if engine.is_over:
             self.finished = True
 
@@ -93,11 +107,57 @@ class Match:
             return 0 if left > right else 1
         return rng.randrange(2)
 
+    def live_view(self) -> dict:
+        """Der laufende Kampf für die Webseite: Namen, Farben, Lebenspunkte, Runde, Uhr."""
+        engine = self.engine
+        return {"mode": self.info.get("mode", "duel"), "code": self.code,
+                "round_name": self.info.get("round", ""), "names": self.names, "colors": self.colors,
+                "hp": [round(f.hp, 1) for f in engine.fighters],
+                "stamina": [round(f.stamina, 1) for f in engine.fighters],
+                "max_hp": config.MAX_HP, "max_stamina": config.MAX_STAMINA,
+                "round": engine.round, "rounds": config.ROUNDS, "seconds_left": engine.seconds_left,
+                "phase": engine.phase.value,
+                "hits": [f.stats.punches_landed for f in engine.fighters],
+                "spectators": sum(s.watching is self for s in self.spectators)}
+
+    def summary(self) -> dict:
+        """Der fertige Kampf für den Verlauf auf der Webseite."""
+        engine = self.engine
+        if self.forfeit_winner is not None:
+            winner, reason = self.forfeit_winner, "AUFGABE"
+        else:
+            winner, reason = engine.winner, engine.result_reason or "-"
+
+        def stats(fighter) -> dict:
+            s = fighter.stats
+            return {"landed": s.punches_landed, "thrown": s.punches_thrown,
+                    "accuracy": round(100 * s.punches_landed / s.punches_thrown) if s.punches_thrown else 0,
+                    "damage": round(s.damage_dealt), "counters": s.counters, "blocks": s.blocks,
+                    "dodges": s.dodges, "hp": round(fighter.hp)}
+
+        return {"time": datetime.datetime.now().strftime("%H:%M"), "mode": self.info.get("mode", "duel"),
+                "code": self.code, "round_name": self.info.get("round", ""), "names": self.names,
+                "colors": self.colors, "winner": winner, "reason": reason, "round": engine.round,
+                "seconds": round(engine.tick_count / config.TICKS_PER_SECOND),
+                "stats": [stats(f) for f in engine.fighters]}
+
     def release(self) -> None:
         """Der Kampf ist vorbei: Die Spieler gehören keinem Match mehr an."""
         for player in self.players:
             if player.match is self:
                 player.match = None
+        for spectator in self.spectators:
+            if spectator.watching is self:
+                spectator.watching = None
+        self.spectators = []
+
+
+def stop_watching(player: Player) -> None:
+    """Der Spieler schaut bei keinem Kampf mehr zu."""
+    match = player.watching
+    if match is not None and player in match.spectators:
+        match.spectators.remove(player)
+    player.watching = None
 
 
 # ---------------------------------------------------------------------------
@@ -141,7 +201,7 @@ class Party:
     def start(self) -> None:
         self.rematch = [False, False]
         self.counted = False
-        self.match = Match(list(self.players), {"mode": self.mode})
+        self.match = Match(list(self.players), {"mode": self.mode}, self.code)
 
     def tick(self, manager: "PartyManager") -> None:
         if self.match is None:
@@ -159,6 +219,7 @@ class Entrant:
 
     name: str
     player: Player | None
+    color: str = player_colors.DEFAULT
 
 
 @dataclass
@@ -218,7 +279,7 @@ class Tournament:
             name = f"{player.name[:config.PLAYER_NAME_LENGTH - 2]} {number}"
             number += 1
         player.name = name
-        self.entrants.append(Entrant(name, player))
+        self.entrants.append(Entrant(name, player, player.color))
         player.room = self
 
     def describe(self) -> dict:
@@ -256,7 +317,7 @@ class Tournament:
             b_here = fixture.b is not None and fixture.b.player is not None
             if a_here and b_here:
                 fixture.match = Match([fixture.a.player, fixture.b.player],
-                                      {"mode": self.mode, "round": name})
+                                      {"mode": self.mode, "round": name}, self.code)
             else:   # einer fehlt: der andere kommt kampflos weiter
                 fixture.winner = fixture.a if a_here else fixture.b if b_here else None
                 fixture.decided = True
@@ -293,6 +354,7 @@ class Tournament:
         fixture.decided = True
         if match.forfeit_winner is not None:
             fixture.note = "AUFGABE"
+            manager.remember(match)
         else:
             fixture.note = {"KO": "K.O.", "PUNKTE": "PUNKTE"}.get(match.engine.result_reason, "LOS")
             manager.record_match(match)
@@ -305,6 +367,7 @@ class Tournament:
             self.state = "finished"
             self.finished_at = time.monotonic()
             manager.stats["tournaments_finished"] += 1
+            manager.remember_tournament(self)
             log(f"Turnier {self.code} beendet, Sieger: {self.champion.name if self.champion else '-'}")
         else:
             following = self.rounds[self.round_index + 1]
@@ -350,6 +413,7 @@ class Tournament:
         return {"type": "tournament", "code": self.code, "size": self.size, "public": self.public,
                 "state": self.state, "host": host.name if host else None,
                 "players": [e.name for e in self.entrants],
+                "colors": {e.name: e.color for e in self.entrants},
                 "rounds": [[fixture_view(f) for f in fixtures] for fixtures in self.rounds],
                 "round": self.round_index,
                 "next_in": round(self.countdown / config.TICKS_PER_SECOND),
@@ -374,6 +438,8 @@ class PartyManager:
         self.started = time.monotonic()
         self.stats = {"matches_played": 0, "knockouts": 0, "tournaments_finished": 0,
                       "peak_players": 0}
+        self.history: list[dict] = []              # vergangene Kämpfe, neueste zuerst
+        self.tournament_history: list[dict] = []   # beendete Turniere (Turnierbaum), neueste zuerst
 
     # ------------------------------------------------------------ Verbindungen
     def connect(self, player: Player) -> None:
@@ -384,6 +450,17 @@ class PartyManager:
         self.stats["matches_played"] += 1
         if match.engine.result_reason == "KO":
             self.stats["knockouts"] += 1
+        self.remember(match)
+
+    def remember(self, match: Match) -> None:
+        """Kampf in den Verlauf der Webseite schreiben."""
+        self.history = ([match.summary()] + self.history)[:HISTORY_SIZE]
+
+    def remember_tournament(self, tournament: "Tournament") -> None:
+        view = tournament.snapshot()
+        view.pop("type", None)
+        view["time"] = datetime.datetime.now().strftime("%H:%M")
+        self.tournament_history = ([view] + self.tournament_history)[:TOURNAMENT_HISTORY_SIZE]
 
     # ------------------------------------------------------------ Nachrichten
     def handle(self, player: Player, message: dict) -> None:
@@ -393,6 +470,7 @@ class PartyManager:
             "start_tournament": self._start_tournament, "press": self._press,
             "release": self._release, "release_all": self._release_all,
             "rematch": self._rematch, "leave": self._leave, "kick": self._kick,
+            "watch": self._watch, "unwatch": self._unwatch,
         }.get(kind)
         if handler is None:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
@@ -414,6 +492,8 @@ class PartyManager:
     def _set_name(self, player: Player, message: dict) -> None:
         if "name" in message:
             player.name = clean_name(message.get("name"))
+        if "color" in message:
+            player.color = player_colors.clean(message.get("color"))
 
     def _create(self, player: Player, message: dict) -> None:
         if player.room is not None:
@@ -524,6 +604,30 @@ class PartyManager:
     def _leave(self, player: Player, message: dict) -> None:
         self.disconnect(player)
 
+    def _watch(self, player: Player, message: dict) -> None:
+        """Im Turnier bei einem laufenden Kampf zuschauen (wer gerade nicht selbst boxt)."""
+        room = player.room
+        if not isinstance(room, Tournament) or room.state != "running" or player.match is not None \
+                or room.countdown > 0:
+            player.send({"type": "error", "message": "Gerade läuft kein Kampf zum Zuschauen"})
+            return
+        fixtures = room.rounds[room.round_index]
+        index = message.get("fixture")
+        fixture = fixtures[index] if isinstance(index, int) and 0 <= index < len(fixtures) else None
+        if fixture is None or fixture.decided or fixture.match is None:
+            player.send({"type": "error", "message": "Dieser Kampf ist schon vorbei"})
+            return
+        stop_watching(player)
+        match = fixture.match
+        player.watching = match
+        match.spectators.append(player)
+        player.send({"type": "watching", "fixture": index, "names": [fixture.a.name, fixture.b.name],
+                     "colors": match.colors,
+                     "round": ROUND_NAMES.get(len(fixtures), f"RUNDE {room.round_index + 1}")})
+
+    def _unwatch(self, player: Player, message: dict) -> None:
+        stop_watching(player)
+
     def _kick(self, player: Player, message: dict) -> None:
         """Der Ersteller entfernt jemanden: im Turnier vor dem Start, im Duell nach dem Kampf.
         Der Name kommt auf eine Sperrliste, damit er nicht sofort wieder beitritt."""
@@ -559,6 +663,7 @@ class PartyManager:
 
     def disconnect(self, player: Player) -> None:
         """Ein Spieler verlässt seine Party / sein Turnier (oder die Verbindung ist weg)."""
+        stop_watching(player)
         room = player.room
         if isinstance(room, Tournament):
             room.leave(player)
@@ -621,4 +726,23 @@ class PartyManager:
             "tournaments_finished": self.stats["tournaments_finished"],
             "uptime_seconds": int(time.monotonic() - self.started),
             "public_rooms": self.public_rooms(),
+            "live_matches": self.live_matches(),
+            "live_tournaments": [self._tournament_view(t) for t in tournaments if t.state != "waiting"],
+            "history": self.history,
+            "tournament_history": self.tournament_history,
         }
+
+    def live_matches(self) -> list[dict]:
+        """Alle Kämpfe, die gerade laufen (Duelle und Turnierkämpfe)."""
+        matches = [p.match for p in self.parties.values() if p.match and not p.match.finished]
+        for tournament in self.tournaments.values():
+            if tournament.state == "running" and tournament.rounds:
+                matches += [f.match for f in tournament.rounds[tournament.round_index]
+                            if f.match is not None and not f.decided and not f.match.finished]
+        return [match.live_view() for match in matches]
+
+    @staticmethod
+    def _tournament_view(tournament: "Tournament") -> dict:
+        view = tournament.snapshot()
+        view.pop("type", None)
+        return view

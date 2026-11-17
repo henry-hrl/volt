@@ -54,12 +54,13 @@ class Hud:
             pygame.draw.line(ui, pal.BLACK, (seg, y), (seg, y + height - 1))
 
     def draw(self, ui: pygame.Surface, engine: Engine, names: tuple[str, str],
-             status: str, tick: int) -> None:
+             status: str, tick: int, colors: tuple | None = None) -> None:
         jab_cost = attack_spec(Action.JAB).stamina_cost
         for fighter, name in zip(engine.fighters, names):
             right = fighter.index == 1
             x = UI_WIDTH - 16 - BAR_WIDTH if right else 16
-            name_color = pal.AI_COLOR if right else pal.PLAYER_COLOR
+            # Name in der Farbe der Handschuhe (Spielerfarbe), sonst Standard
+            name_color = colors[fighter.index] if colors else pal.AI_COLOR if right else pal.PLAYER_COLOR
             self.font.draw(ui, name, (UI_WIDTH - 16 if right else 16, 6), name_color, scale=2,
                            align="right" if right else "left")
             self._bar(ui, x, 24, BAR_WIDTH, 12, fighter.hp / config.MAX_HP, pal.RED, right,

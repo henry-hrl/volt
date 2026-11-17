@@ -60,6 +60,11 @@ class FightScene(Scene):
     def __init__(self, app, left_bot: ScriptedBot | None = None):
         super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
+        # Meine Farbe (Einstellungen) färbt Handschuhe und Namen; Volt nimmt eine andere
+        from shared import player_colors
+        mine, volt = player_colors.resolve(app.settings.player_color, player_colors.AI_DEFAULT)
+        self.skins = (player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt))
+        self.colors = (player_colors.rgb(mine), player_colors.rgb(volt))
         self.key_map = build_key_map()
         self.show_states = config.DEBUG_AT_START  # F1: DEBUG-Ansicht ein/aus
         self.fsm_view = FsmView(app.font)
@@ -170,7 +175,7 @@ class FightScene(Scene):
         if self.end_timer >= delay:
             from client.scenes.result_scene import ResultScene
             self.app.last_engine = self.engine
-            self.next_scene = ResultScene(self.app, self.engine, self.names)
+            self.next_scene = ResultScene(self.app, self.engine, self.names, self.skins, self.colors)
 
     # ---------------------------------------------------------- Zeichnen
     def draw_screen(self, screen: pygame.Surface) -> None:
@@ -197,7 +202,7 @@ class FightScene(Scene):
 
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
-        self.hud.draw(ui, self.engine, self.names, self.status_text, self.tick)
+        self.hud.draw(ui, self.engine, self.names, self.status_text, self.tick, self.colors)
         if self.debug_available and not self.show_states:
             key = config.CONTROLS.get("DEBUG", "f1").upper()
             self.app.font.draw(ui, f"{key}: DEBUG", (8, ui.get_height() - 12), pal.GREY)

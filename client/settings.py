@@ -35,6 +35,7 @@ class Settings:
     multiplayer_server: str = field(default_factory=lambda: config.MULTIPLAYER_SERVER_DEFAULT)
     player_name: str = DEFAULTS["player_name"]                 # Name im Mehrspieler-Modus
     name_chosen: bool = False     # hat der Spieler seinen Namen schon selbst eingegeben?
+    player_color: str = "blau"    # Spielerfarbe: Handschuhe, Hose und Name (shared/player_colors.py)
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 
     # ------------------------------------------------------------ Laden/Speichern
@@ -53,6 +54,8 @@ class Settings:
             settings.debug_size = data["debug_size"]
         from shared.netplay import clean_name
         settings.player_name = clean_name(data.get("player_name"), settings.player_name)
+        from shared import player_colors
+        settings.player_color = player_colors.clean(data.get("player_color"), settings.player_color)
         # ältere Dateien kennen den Merker nicht: ein eigener Name gilt als gewählt
         settings.name_chosen = bool(data.get("name_chosen",
                                              settings.player_name != DEFAULTS["player_name"]))
@@ -80,7 +83,7 @@ class Settings:
 
     def reset(self) -> None:
         """Ton, DEBUG-Ansicht und Tasten auf Standard zurück. Name und Server bleiben."""
-        keep = {key: getattr(self, key) for key in ("player_name", "name_chosen", "multiplayer_server")}
+        keep = {key: getattr(self, key) for key in ("player_name", "name_chosen", "player_color", "multiplayer_server")}
         defaults = Settings()
         self.__dict__.update(defaults.__dict__)
         self.__dict__.update(keep)

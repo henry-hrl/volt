@@ -84,7 +84,7 @@ def test_menu_offers_all_multiplayer_options(app, monkeypatch):
     monkeypatch.setattr("client.scenes.online_scenes.MultiplayerClient", lambda *a: FakeClient())
     menu = MultiplayerMenuScene(app)
     labels = [label for label, _ in menu.menu.items]
-    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "NAME ÄNDERN", "ZURÜCK"]
+    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "NAME ÄNDERN"]   # zurück: Knopf oben links
     render(menu)
     targets = {0: CreatePartyScene, 1: JoinScene, 2: NameScene}
     for index, scene_class in targets.items():
@@ -127,7 +127,8 @@ def test_lobby_sends_create_with_name_and_options(app):
     app.settings.player_name = "HENRY"
     client = FakeClient()
     lobby = LobbyScene(app, client=client, create={"mode": "duel", "public": True, "size": 4})
-    assert client.sent == [{"type": "create", "name": "HENRY", "mode": "duel", "public": True, "size": 4}]
+    assert client.sent == [{"type": "create", "name": "HENRY", "color": "blau", "mode": "duel",
+                            "public": True, "size": 4}]
     client.inbox.append({"type": "party", "code": "4821", "role": 0, "mode": "duel", "public": True})
     render(lobby)
     assert lobby.public and lobby.in_party
@@ -188,7 +189,8 @@ def test_browse_lists_rooms_and_joins_the_selected_one(app):
     key(scene, pygame.K_RETURN)
     lobby = scene.next_scene
     assert isinstance(lobby, LobbyScene) and lobby.client is client
-    assert client.sent[-1] == {"type": "join", "code": "2222", "name": app.settings.player_name}
+    assert client.sent[-1] == {"type": "join", "code": "2222", "name": app.settings.player_name,
+                              "color": "blau"}
 
 
 def test_browse_refreshes_and_keeps_the_selection(app):

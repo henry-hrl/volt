@@ -12,7 +12,7 @@ Füße unten in der Mitte). So kann man die Grafik später ersetzen, ohne Code z
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pygame
@@ -98,6 +98,20 @@ PLAYER2_SKIN = Skin("player2", body=pal.SKIN, body_shade=pal.SKIN_DARK, trunks=p
                     trunks_shade=pal.DARK_RED, gloves=pal.BLUE, gloves_shade=pal.DARK_BLUE,
                     shoes=pal.WHITE, eye=pal.BLACK, hair=pal.YELLOW)
 SKINS = {"player": PLAYER_SKIN, "ai": AI_SKIN, "player2": PLAYER2_SKIN}
+
+
+def get_skin(name: str) -> Skin:
+    """"player" = Grund-Aussehen, "player-rot" = derselbe Boxer in der Spielerfarbe Rot:
+    Handschuhe (und bei Menschen die Hose) bekommen die Farbe (siehe shared/player_colors.py)."""
+    from shared import player_colors
+    base, _, color = name.partition("-")
+    skin = SKINS[base]
+    if not color:
+        return skin
+    main, dark = player_colors.rgb(color), player_colors.shade(color)
+    if skin.robot:
+        return replace(skin, name=name, gloves=main, gloves_shade=dark)
+    return replace(skin, name=name, gloves=main, gloves_shade=dark, trunks=main, trunks_shade=dark)
 
 
 # ---------------------------------------------------------------------------
@@ -281,11 +295,11 @@ class SpriteBank:
         return self._cache[key]
 
     def _load_or_draw(self, skin_name: str, name: str) -> pygame.Surface:
-        if self.asset_dir is not None:
+        if self.asset_dir is not None and "-" not in skin_name:
             png = Path(self.asset_dir) / skin_name / f"{name}.png"
             if png.exists():
                 return pygame.image.load(str(png))
-        skin = SKINS[skin_name]
+        skin = get_skin(skin_name)
         if name == "ko":
             return draw_knocked_out(skin)
         return draw_boxer(POSES[name], skin)

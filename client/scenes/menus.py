@@ -23,7 +23,10 @@ def draw_arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None
     app = scene.app
     app.ring.draw_background(world, scene.tick, excitement=0.15, logo=False)
     if boxers:
-        for x, skin, facing in ((MENU_BOXER_X[0], "player", 1), (MENU_BOXER_X[1], "ai", -1)):
+        from shared import player_colors
+        mine, volt = player_colors.resolve(app.settings.player_color, player_colors.AI_DEFAULT)
+        left, right = player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt)
+        for x, skin, facing in ((MENU_BOXER_X[0], left, 1), (MENU_BOXER_X[1], right, -1)):
             app.ring.draw_shadow(world, x)
             app.sprites.draw_fighter(world, skin, FighterState.IDLE, x, FLOOR_Y, facing,
                                      scene.tick + (0 if facing > 0 else 12))
@@ -33,8 +36,11 @@ def draw_arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None
 # ---------------------------------------------------------------------------
 class TitleScene(Scene):
     music = "menu"
+    QUIT_CONFIRM_TICKS = 2 * config.TICKS_PER_SECOND   # so lange gilt ein erstes ESC
+
     def __init__(self, app):
         super().__init__(app)
+        self.quit_armed = 0          # > 0: ESC wurde gerade einmal gedrückt
         self.menu = Menu([("GEGEN DIE KI", "fight"), ("MEHRSPIELER", "multiplayer"),
                           ("KI-STATISTIK", "stats"), ("EINSTELLUNGEN", "settings"),
                           ("BEENDEN", "quit")])
@@ -54,10 +60,21 @@ class TitleScene(Scene):
         elif choice == "settings":
             from client.scenes.settings_scene import SettingsScene
             self.next_scene = SettingsScene(self.app)
-        elif choice == "quit" or event.key == pygame.K_ESCAPE:
+        elif choice == "quit":
             self.quit_requested = True
+        elif event.key == pygame.K_ESCAPE:
+            # Ein kurzes ESC soll das Spiel nicht aus Versehen beenden: erst nachfragen.
+            if self.quit_armed:
+                self.quit_requested = True
+            else:
+                self.quit_armed = self.QUIT_CONFIRM_TICKS
+                audio.play("menu_move")
         elif event.key == pygame.K_u and self.update_available():
             self._start_update()
+
+    def update(self) -> None:
+        super().update()
+        self.quit_armed = max(0, self.quit_armed - 1)
 
     # ------------------------------------------------------------- Update
     def update_available(self) -> dict | None:
@@ -91,8 +108,12 @@ class TitleScene(Scene):
         self.menu.draw(ui, font, UI_WIDTH // 2, 126, self.tick)
         font.draw(ui, "W/S ODER MAUS: AUSWÄHLEN   ENTER/KLICK: BESTÄTIGEN", (UI_WIDTH // 2, 250),
                   pal.WHITE, align="center")
+        if self.quit_armed:
+            box = pygame.Rect(UI_WIDTH // 2 - 150, 268, 300, 22)
+            panel(ui, box, border=pal.ORANGE)
+            font.draw(ui, "NOCHMAL ESC ZUM BEENDEN", (UI_WIDTH // 2, box.top + 8), pal.ORANGE, align="center")
         update = self.update_available()
-        if update:
+        if update and not self.quit_armed:
             color = pal.YELLOW if (self.tick // 20) % 2 == 0 else pal.ORANGE
             box = pygame.Rect(UI_WIDTH // 2 - 170, 268, 340, 32)
             panel(ui, box, border=color)
@@ -121,7 +142,7 @@ class DifficultyScene(Scene):
     def __init__(self, app):
         super().__init__(app)
         items = [(d["label"].upper(), key) for key, d in config.DIFFICULTIES.items()]
-        self.menu = Menu(items + [("ZURÜCK", "back")])
+        self.menu = Menu(items)
         keys = [key for _, key in items]
         if app.difficulty in keys:
             self.menu.selected = keys.index(app.difficulty)
@@ -131,7 +152,7 @@ class DifficultyScene(Scene):
         if event.type != pygame.KEYDOWN:
             return
         choice = self.menu.handle_key(event.key)
-        if choice == "back" or event.key in MENU_BACK:
+        if event.key in MENU_BACK:
             self.next_scene = TitleScene(self.app)
         elif choice is not None:
             from client.scenes.fight_scene import FightScene
@@ -144,8 +165,10 @@ class DifficultyScene(Scene):
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
         font.draw(ui, "GEGNER WÄHLEN", (UI_WIDTH // 2, 24), pal.YELLOW, scale=4, align="center")
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 130, 76, 260, 150))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 90, self.tick, gap=26)
+        from client.scenes.base import draw_back_button
+        draw_back_button(ui, font)
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 130, 76, 260, 124))
+        self.menu.draw(ui, font, UI_WIDTH // 2, 92, self.tick, gap=34)
         key = self.menu.selected_key
         if key in config.DIFFICULTIES:
             info = config.DIFFICULTIES[key]

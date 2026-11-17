@@ -150,11 +150,13 @@ def test_switches_offline_when_server_stops_answering(running_server, monkeypatc
 
 # ------------------------------------------------------------------- Trainer
 def test_curriculum_phases_add_up():
-    phases = trainer.build_phases("champion", 1000, continue_training=False)
-    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "dauerfeuer", "ducker",
-                                        "reaktiv", "selbst"]
+    phases = trainer.build_phases("profi", 1000, continue_training=False)
+    assert [p.name for p in phases] == ["zufall", "aggressiv", "defensiv", "dauerfeuer", "ducker"]
     assert sum(p.episodes for p in phases) == 1000
-    assert [p.name for p in trainer.build_phases("champion", 50, True)] == ["selbst"]
+    champion = trainer.build_phases("champion", 1000, continue_training=False)
+    assert [p.name for p in champion] == ["zufall", "aggressiv", "adaptiv"]
+    assert sum(p.episodes for p in champion) == 1000
+    assert [p.name for p in trainer.build_phases("champion", 50, True)] == ["adaptiv"]
     assert [p.name for p in trainer.build_phases("anfaenger", 50, True)] == ["gemischt"]
     assert trainer.plan_bots("anfaenger") == ["zufall", "aggressiv"]
 
@@ -173,11 +175,15 @@ def test_each_difficulty_is_trained_on_its_own(monkeypatch):
     assert len(trainer.read_log("anfaenger")) == 9      # Weitertrainieren hängt an
 
 
-def test_champion_training_uses_self_play(monkeypatch):
-    monkeypatch.setattr(trainer, "CHECKPOINT_EVERY", 4)
+def test_champion_training_is_adaptive_and_keeps_the_best(monkeypatch):
     monkeypatch.setattr(trainer, "PRINT_EVERY", 10)
+    monkeypatch.setattr(trainer, "BEST_CHECK_EVERY", 8)
+    monkeypatch.setattr(trainer, "BEST_CHECK_MATCHES", 1)
+    strengths = iter([0.9, 0.2, 0.1])          # erster Stand (nach 8 Kämpfen) ist der beste
+    monkeypatch.setattr(trainer, "check_strength", lambda agent, reaction: next(strengths))
     trainer.train("champion", 16, eval_matches=1, plot=False)
     rows = trainer.read_log("champion")
-    assert len(rows) == 16 and rows[-1]["phase"] == "selbst"
+    assert len(rows) == 16 and rows[-1]["phase"] == "adaptiv"
+    assert QAgent.load(model_path("champion")).episodes == 8      # bester Zwischenstand behalten
     summaries = json.loads(trainer.summary_path().read_text(encoding="utf-8"))
     assert "champion" in summaries

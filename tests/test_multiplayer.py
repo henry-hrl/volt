@@ -542,6 +542,109 @@ def test_opponent_leaving_returns_to_the_menu(app):
     assert isinstance(fight.next_scene, MultiplayerMenuScene) and client.closed
 
 
+# ------------------------------------------------------------------ Revanche
+def finished_fight(app, client) -> OnlineFightScene:
+    """Ein Online-Kampf, dessen letzter Zustand (K.O.) gerade angekommen ist."""
+    fight = OnlineFightScene(app, client, role=0, code="4821")
+    server_engine = make_engine(distance=40)
+    server_engine.fighters[1].hp = 0.0
+    server_engine._finish(0, "KO", [])
+    client.inbox.append(netplay.snapshot(server_engine, []))
+    fight.update()
+    assert fight.engine.is_over
+    return fight
+
+
+def test_last_state_of_a_fight_is_never_skipped():
+    """Hängt ein Spiel hinterher, darf der Server Zwischenstände weglassen – den letzten nicht,
+    sonst käme das Spiel nie zum Ergebnis und könnte keine Revanche wählen."""
+    engine = make_engine()
+    assert netplay.may_skip(netplay.snapshot(engine, []))
+    engine._finish(0, "KO", [])
+    assert not netplay.may_skip(netplay.snapshot(engine, []))
+    for kind in ("start", "rematch_request", "opponent_left", "tournament"):
+        assert not netplay.may_skip({"type": kind})
+
+
+def test_rematch_request_during_the_ko_screen_is_not_lost(app):
+    """Der Gegner ist schneller im Ergebnis und fragt schon, während ich noch den K.O. sehe."""
+    client = FakeClient()
+    fight = finished_fight(app, client)
+    client.inbox.append({"type": "rematch_request"})
+    for _ in range(config.KO_SCENE_DELAY_TICKS + 1):
+        fight.update()
+    result = fight.next_scene
+    assert isinstance(result, OnlineResultScene) and result.opponent_wants
+    render(result)
+    key(result, pygame.K_RETURN)                     # annehmen
+    assert client.sent[-1] == {"type": "rematch"}
+    client.inbox.append({"type": "start", "role": 0, "opponent": "MAX"})
+    result.update()
+    rematch = result.next_scene
+    assert isinstance(rematch, OnlineFightScene) and not rematch.engine.is_over
+
+
+def test_leaving_after_the_fight_means_rematch_declined(app):
+    client = FakeClient()
+    fight = finished_fight(app, client)
+    for _ in range(config.KO_SCENE_DELAY_TICKS + 1):
+        fight.update()
+    result = fight.next_scene
+    key(result, pygame.K_RETURN)                     # ich will eine Revanche ...
+    assert result.waiting
+    client.inbox.append({"type": "opponent_left"})   # ... der Gegner geht
+    render(result)
+    assert result.notice == "DER GEGNER HAT DIE REVANCHE ABGELEHNT" and not result.waiting
+    assert [label for label, _ in result.menu.items] == ["ZURÜCK ZUM MENÜ"]
+    key(result, pygame.K_RETURN)                     # Enter: sofort zurück (nicht erst warten)
+    assert isinstance(result.next_scene, MultiplayerMenuScene) and client.closed
+
+
+def test_declined_rematch_returns_to_the_menu_by_itself(app):
+    client = FakeClient()
+    fight = finished_fight(app, client)
+    for _ in range(config.KO_SCENE_DELAY_TICKS + 1):
+        fight.update()
+    result = fight.next_scene
+    client.inbox.append({"type": "opponent_left"})
+    for _ in range(300):
+        result.update()
+    assert isinstance(result.next_scene, MultiplayerMenuScene)
+
+
+def test_leaving_during_the_ko_screen_also_counts_as_declined(app):
+    client = FakeClient()
+    fight = finished_fight(app, client)
+    client.inbox.append({"type": "opponent_left"})
+    fight.update()
+    assert fight.notice == "DER GEGNER HAT DIE REVANCHE ABGELEHNT"
+
+
+def test_both_accept_rematch_over_the_real_server(server_address):
+    """Ende-zu-Ende über den echten Server: Kampf zu Ende, beide wollen -> neuer Kampf."""
+    host, guest = MultiplayerClient(server_address), MultiplayerClient(server_address)
+    host.send({"type": "create"})
+    code = wait_for_message(host, "party")["code"]
+    guest.send({"type": "join", "code": code})
+    wait_for_message(host, "start"), wait_for_message(guest, "start")
+    party = serve.manager.parties[code]
+    party.engine._finish(0, "KO", [])                # K.O. auf dem Server
+    while "stats" not in wait_for_message(host, "state"):
+        pass                                          # bis der letzte Zustand da ist
+    host.send({"type": "rematch"})
+    assert wait_for_message(guest, "rematch_request")
+    guest.send({"type": "rematch"})
+    assert wait_for_message(host, "start")["role"] == 0
+    assert wait_for_message(guest, "start")["role"] == 1
+    assert not party.engine.is_over
+    # nach dem zweiten Kampf geht einer -> der andere erfährt es
+    party.engine._finish(1, "KO", [])
+    time.sleep(0.1)
+    guest.close()
+    assert wait_for_message(host, "opponent_left")
+    host.close()
+
+
 # ------------------------------------------------------- Hosting (z. B. Render)
 def test_server_url_picks_secure_connection_for_hosters():
     assert netplay.server_url("192.168.1.20", 8766) == "ws://192.168.1.20:8766"

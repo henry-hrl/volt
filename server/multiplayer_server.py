@@ -37,15 +37,17 @@ from websockets.http11 import Response
 from server import downloads, website
 from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tournament,  # noqa: F401
                                       log)
-from shared import config
+from shared import config, netplay
 
 
 async def handle_connection(websocket, manager: PartyManager) -> None:
     outbox: asyncio.Queue = asyncio.Queue()
 
     def send(message: dict) -> None:
-        # Hängt ein Spiel hinterher, werden veraltete Zustände weggelassen.
-        if message.get("type") == "state" and outbox.qsize() > 60:
+        # Hängt ein Spiel hinterher, werden veraltete Zustände weggelassen – aber NIE der letzte
+        # Zustand eines Kampfs (der mit der Statistik): Ohne ihn bliebe das Spiel im Kampf
+        # hängen, käme nie zum Ergebnis und könnte keine Revanche wählen.
+        if netplay.may_skip(message) and outbox.qsize() > 60:
             return
         outbox.put_nowait(message)
 

@@ -90,6 +90,12 @@ def snapshot(engine: Engine, events: list[GameEvent]) -> dict:
     return message
 
 
+def may_skip(message: dict) -> bool:
+    """Darf der Server diese Nachricht weglassen, wenn ein Spiel hinterherhängt?
+    Nur Zwischenstände eines Kampfs – der letzte (mit "stats") muss immer ankommen."""
+    return message.get("type") == "state" and "stats" not in message
+
+
 def apply_snapshot(engine: Engine, message: dict) -> list[GameEvent]:
     """Überträgt eine "state"-Nachricht auf die lokale Engine-Kopie.
     Gibt die Ereignisse dieses Ticks zurück (für Effekte und Sound)."""

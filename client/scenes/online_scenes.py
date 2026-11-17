@@ -30,6 +30,7 @@ from shared.engine import Engine, EventKind
 
 ONLINE_SKINS = ("player", "player2")     # zwei Menschen: blauer und roter Boxer
 NOTICE_TICKS = 240                       # so lange steht eine Meldung, bevor es zurück geht
+REMATCH_DECLINED = "DER GEGNER HAT DIE REVANCHE ABGELEHNT"
 SIDE_SWAP = {Action.STEP_FORWARD: Action.STEP_BACK, Action.STEP_BACK: Action.STEP_FORWARD}
 MENU_LEFT = (pygame.K_LEFT, pygame.K_a)
 MENU_RIGHT = (pygame.K_RIGHT, pygame.K_d)
@@ -928,6 +929,7 @@ class OnlineFightScene(FightScene):
         self.notice = ""                     # z. B. "GEGNER HAT DIE PARTY VERLASSEN"
         self.notice_ticks = 0
         self.notice_to_bracket = False       # nach der Meldung zurück zum Turnierbaum?
+        self.opponent_wants_rematch = False  # kam schon während des K.O.-Bildschirms an
         self.left_bot = None
 
     @property
@@ -998,7 +1000,8 @@ class OnlineFightScene(FightScene):
             if self.end_timer >= (config.KO_SCENE_DELAY_TICKS if self.engine.result_reason != "PUNKTE"
                                   else 120):
                 self.next_scene = OnlineResultScene(self.app, self.engine, self.names, self.client,
-                                                    self.role, self.code, tournament=self.tournament)
+                                                    self.role, self.code, tournament=self.tournament,
+                                                    opponent_wants=self.opponent_wants_rematch)
 
     def _handle_message(self, message: dict) -> None:
         kind = message.get("type")
@@ -1012,8 +1015,13 @@ class OnlineFightScene(FightScene):
             self.tournament = message                    # Stand für später merken
         elif kind == "forfeit_win":
             self._show_notice("DER GEGNER HAT AUFGEGEBEN - DU BIST WEITER!", to_bracket=True)
+        elif kind == "rematch_request":
+            # Der Gegner ist schon im Ergebnis und will eine Revanche – ich sehe noch den K.O.
+            self.opponent_wants_rematch = True
         elif kind == "opponent_left":
-            self._show_notice("DER GEGNER HAT DIE PARTY VERLASSEN")
+            # Nach dem Kampf heißt "gegangen": keine Revanche.
+            self._show_notice(REMATCH_DECLINED if self.engine.is_over
+                              else "DER GEGNER HAT DIE PARTY VERLASSEN")
         elif kind == "error":
             self._show_notice(message.get("message", "FEHLER").upper())
 
@@ -1054,7 +1062,7 @@ class OnlineResultScene(ResultScene):
     AUTO_CONTINUE_TICKS = 6 * config.TICKS_PER_SECOND
 
     def __init__(self, app, engine: Engine, names, client: MultiplayerClient, role: int, code: str,
-                 tournament: dict | None = None):
+                 tournament: dict | None = None, opponent_wants: bool = False):
         super().__init__(app, engine, names)
         self.client, self.role, self.code = client, role, code
         self.tournament = tournament
@@ -1064,12 +1072,17 @@ class OnlineResultScene(ResultScene):
         else:
             self.menu = Menu([("REVANCHE", "rematch"), ("PARTY VERLASSEN", "leave")])
         self.waiting = False          # ich habe Revanche gewählt und warte auf den Gegner
-        self.opponent_wants = False   # der Gegner möchte eine Revanche
+        self.opponent_wants = opponent_wants   # der Gegner möchte eine Revanche
         self.notice = ""
         self.notice_ticks = 0
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type != pygame.KEYDOWN or self.notice:
+        if event.type != pygame.KEYDOWN:
+            return
+        if self.notice:
+            # Meldung (z. B. "Revanche abgelehnt") mit Enter/Esc sofort wegdrücken
+            if event.key in MENU_CONFIRM or event.key in MENU_BACK:
+                _to_menu(self, self.client)
             return
         if event.key == pygame.K_ESCAPE:
             _to_menu(self, self.client)
@@ -1109,7 +1122,12 @@ class OnlineResultScene(ResultScene):
                 self.opponent_wants = True
                 audio.play("menu_select")
             elif kind == "opponent_left":
-                self.notice, self.notice_ticks = "DER GEGNER HAT DIE PARTY VERLASSEN", NOTICE_TICKS
+                # Im Duell heißt "gegangen" hier: keine Revanche (der Server löst die Party auf).
+                text = "DER GEGNER HAT DIE PARTY VERLASSEN" if self.tournament else REMATCH_DECLINED
+                self.notice, self.notice_ticks = text, NOTICE_TICKS
+                self.waiting = self.opponent_wants = False
+                self.menu = Menu([("ZURÜCK ZUM MENÜ", "leave")])   # Revanche gibt es nicht mehr
+                audio.play("menu_move")
         if not self.notice and self.client.state in (MultiplayerClient.FAILED, MultiplayerClient.CLOSED):
             self.notice, self.notice_ticks = "VERBINDUNG ZUM SERVER VERLOREN", NOTICE_TICKS
         elif self.tournament and self.tick >= self.AUTO_CONTINUE_TICKS:
@@ -1121,14 +1139,19 @@ class OnlineResultScene(ResultScene):
         if self.notice:
             text, color = self.notice, pal.YELLOW
         elif self.waiting:
-            text, color = "WARTE AUF DEN GEGNER ...", pal.GREEN
+            text, color = "REVANCHE ANGEFRAGT - WARTE AUF DEN GEGNER ...", pal.GREEN
         elif self.opponent_wants:
-            text, color = "DER GEGNER WILL EINE REVANCHE!", pal.ORANGE
+            text, color = "DER GEGNER WILL EINE REVANCHE! (ENTER = ANNEHMEN)", pal.ORANGE
         elif self.tournament:
             left = max(0, (self.AUTO_CONTINUE_TICKS - self.tick) // config.TICKS_PER_SECOND)
             text, color = f"WEITER ZUM TURNIERBAUM IN {left} ...", pal.GREY
         else:
             return
-        box = pygame.Rect(UI_WIDTH // 2 - 150, 318, 300, 20)
+        box = pygame.Rect(UI_WIDTH // 2 - 160, 318, 320, 20)
+        if self.notice:                      # zweite Zeile: wie es weitergeht
+            box.height = 32
         pygame.draw.rect(ui, pal.BLACK, box)
         font.draw(ui, text, (UI_WIDTH // 2, 324), color, align="center")
+        if self.notice:
+            font.draw(ui, "ENTER: ZURÜCK ZUM MEHRSPIELER-MENÜ", (UI_WIDTH // 2, 337), pal.GREY,
+                      align="center")

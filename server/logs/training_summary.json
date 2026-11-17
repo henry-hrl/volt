@@ -60,24 +60,32 @@
     ]
   },
   "champion": {
-    "datum": "2026-11-16T08:11:32",
-    "trainingskaempfe": 9506,
-    "neu_in_diesem_lauf": 1500,
-    "dauer_sekunden": 188,
-    "zustaende": 1438,
+    "datum": "2026-11-17T18:40:55",
+    "trainingskaempfe": 20000,
+    "neu_in_diesem_lauf": 20000,
+    "dauer_sekunden": 3562,
+    "zustaende": 1445,
     "reaktionszeit": 14,
     "siegquote_gegen_bots": {
       "zufall": 1.0,
-      "aggressiv": 0.7,
-      "defensiv": 0.8333333333333334,
-      "dauerfeuer": 0.26666666666666666,
-      "reaktiv": 0.43333333333333335,
-      "ducker": 0.2
+      "aggressiv": 0.8,
+      "defensiv": 1.0,
+      "dauerfeuer": 0.6333333333333333,
+      "reaktiv": 0.8333333333333334,
+      "ducker": 0.6666666666666666
     },
     "phasen": [
       {
-        "name": "selbst",
-        "kaempfe": 1500
+        "name": "zufall",
+        "kaempfe": 400
+      },
+      {
+        "name": "aggressiv",
+        "kaempfe": 600
+      },
+      {
+        "name": "adaptiv",
+        "kaempfe": 19000
       }
     ]
   }

@@ -127,8 +127,7 @@ def test_lobby_sends_create_with_name_and_options(app):
     app.settings.player_name = "HENRY"
     client = FakeClient()
     lobby = LobbyScene(app, client=client, create={"mode": "duel", "public": True, "size": 4})
-    assert client.sent == [{"type": "create", "name": "HENRY", "color": "blau", "mode": "duel",
-                            "public": True, "size": 4}]
+    assert client.sent == [{"type": "create", "name": "HENRY", "mode": "duel", "public": True, "size": 4}]
     client.inbox.append({"type": "party", "code": "4821", "role": 0, "mode": "duel", "public": True})
     render(lobby)
     assert lobby.public and lobby.in_party
@@ -189,8 +188,7 @@ def test_browse_lists_rooms_and_joins_the_selected_one(app):
     key(scene, pygame.K_RETURN)
     lobby = scene.next_scene
     assert isinstance(lobby, LobbyScene) and lobby.client is client
-    assert client.sent[-1] == {"type": "join", "code": "2222", "name": app.settings.player_name,
-                              "color": "blau"}
+    assert client.sent[-1] == {"type": "join", "code": "2222", "name": app.settings.player_name}
 
 
 def test_browse_refreshes_and_keeps_the_selection(app):
@@ -287,7 +285,8 @@ def test_champion_is_announced(app):
     state = tournament_state()
     for fixtures in state["rounds"]:
         for fixture in fixtures:
-            fixture.update(decided=True, live=False, winner="a", note="K.O.")
+            fixture.update(decided=True, live=False, winner="b" if fixture["b"] == "HENRY" else "a",
+                           note="K.O.")
     final = state["rounds"][1][0]
     final.update(a="HENRY", b="LEA")
     scene = TournamentScene(app, FakeClient(), {**state, "state": "finished", "champion": "HENRY"})

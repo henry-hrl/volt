@@ -11,8 +11,8 @@ from client.app import App
 from client.render.sprites import SpriteBank, get_skin
 from client.scenes.fight_scene import FightScene
 from client.scenes.menus import DifficultyScene, TitleScene
-from client.scenes.online_scenes import (MultiplayerMenuScene, OnlineFightScene, SpectateScene,
-                                         TournamentScene)
+from client.scenes.online_scenes import (LobbyScene, MultiplayerMenuScene, OnlineFightScene,
+                                         SpectateScene, TournamentScene)
 from client.scenes.settings_scene import KeybindScene, SettingsScene
 from server.multiplayer_rooms import PartyManager, Player
 from server.website import render_page
@@ -61,12 +61,17 @@ def test_rounds_last_45_seconds():
 
 
 # ------------------------------------------------------------------ Farben
-def test_colors_are_cleaned_and_resolved():
+def test_colors_are_cleaned_picked_and_resolved():
+    import random
     assert player_colors.clean("lila") == "blau"
     assert player_colors.resolve("rot", "rot") == ("rot", "blau")
-    assert player_colors.resolve("blau", "blau") == ("blau", "rot")
     assert player_colors.resolve("gelb", "gruen") == ("gelb", "gruen")
-    assert player_colors.step("weiss", 1) == "blau"
+    rng = random.Random(1)
+    taken = set()
+    for _ in range(len(player_colors.KEYS)):            # 8 Farben: 8 Spieler ohne Duplikat
+        taken.add(player_colors.pick(rng, taken))
+    assert taken == set(player_colors.KEYS)
+    assert player_colors.pick(rng, taken) in player_colors.KEYS
 
 
 def test_skin_takes_the_player_color():
@@ -77,24 +82,27 @@ def test_skin_takes_the_player_color():
     SpriteBank(asset_dir=None).frame("player2-weiss", "idle_0")    # zeichnet ohne Fehler
 
 
-def test_fight_against_volt_uses_my_color(app):
-    app.settings.player_color = "rot"
-    fight = FightScene(app)
-    assert fight.skins == ("player-rot", "ai-gelb")
-    assert fight.colors == (palette.RED, palette.YELLOW)
-    app.settings.player_color = "gelb"                    # gleiche Farbe wie Volt: Volt weicht aus
-    assert FightScene(app).skins[1] != "ai-gelb"
-    fight.ai.close()
+def test_fight_against_volt_gets_a_random_color(app):
+    seen = set()
+    for _ in range(30):
+        fight = FightScene(app)
+        assert fight.skins[1] == "ai-gelb" and fight.skins[0] != "player-gelb"   # nie Volts Farbe
+        assert fight.colors[1] == palette.YELLOW
+        seen.add(fight.skins[0])
+        fight.ai.close()
+    assert len(seen) > 1                                  # wirklich zufällig
 
 
-def test_server_sends_resolved_colors_with_the_start():
-    manager = PartyManager(seed=1)
-    host, guest = FakePlayer("HENRY"), FakePlayer("MAX")
-    manager.handle(host, {"type": "create", "name": "HENRY", "color": "gruen"})
-    manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "MAX",
-                           "color": "gruen"})
-    assert host.last("start")["colors"] == ["gruen", "rot"] == guest.last("start")["colors"]
-    manager.handle(FakePlayer("X"), {"type": "create", "name": "X", "color": "nicht da"})
+def test_server_draws_different_random_colors_for_a_duel():
+    for seed in range(20):
+        manager = PartyManager(seed=seed)
+        host, guest = FakePlayer("HENRY"), FakePlayer("MAX")
+        manager.handle(host, {"type": "create", "name": "HENRY", "color": "gruen"})   # Wunsch zählt nicht
+        manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "MAX"})
+        colors = host.last("start")["colors"]
+        assert colors == guest.last("start")["colors"] == [host.color, guest.color]
+        assert colors[0] != colors[1]
+        assert host.last("party")["color"] == host.color and guest.last("party")["color"] == guest.color
 
 
 def test_online_fight_shows_the_server_colors(app):
@@ -105,24 +113,38 @@ def test_online_fight_shows_the_server_colors(app):
     render(fight)
 
 
-def test_name_screen_picks_a_color(app):
+def test_colors_cannot_be_chosen_in_the_game(app):
     from client.scenes.online_scenes import NameScene
+    assert not hasattr(app.settings, "player_color")
+    assert "color" not in SettingsScene.ROWS
     scene = NameScene(app)
-    key(scene, pygame.K_RIGHT)
-    assert scene.color == "rot"
     mouse.begin_frame(scene)
     render(scene, ticks=1)
-    swatches = [s for s in mouse.spots() if s.action is not None]
-    assert len(swatches) == len(player_colors.KEYS)
-    swatches[2].action()
-    key(scene, pygame.K_RETURN)
-    assert app.settings.player_color == "gruen"
+    assert not [s for s in mouse.spots() if s.action is not None]       # keine Farbfelder
 
 
-def test_tournament_snapshot_has_colors():
-    tournament, players = running_tournament(PartyManager(seed=2))
-    assert players[0].last("tournament")["colors"] == {"HENRY": "rot", "MAX": "blau", "LEA": "gelb",
-                                                       "TOM": "gruen"}
+def test_tournament_gives_every_player_its_own_color():
+    for seed in range(10):
+        manager = PartyManager(seed=seed)
+        players = [FakePlayer(f"P{i}") for i in range(8)]
+        manager.handle(players[0], {"type": "create", "mode": "tournament", "size": 8, "name": "P0"})
+        code = players[0].last("tournament")["code"]
+        for player in players[1:7]:
+            manager.handle(player, {"type": "join", "code": code, "name": player.name})
+        colors = players[0].last("tournament")["colors"]
+        assert len(colors) == 7 and len(set(colors.values())) == 7          # keine Duplikate
+        assert colors == {p.name: p.color for p in players[:7]}
+
+
+def test_lobby_and_fight_tell_me_my_color(app):
+    client = FakeClient()
+    lobby = LobbyScene(app, client=client)
+    client.inbox.append({"type": "party", "code": "4821", "role": 0, "color": "orange"})
+    render(lobby)
+    assert lobby.color == "orange"
+    fight = OnlineFightScene(app, FakeClient(), role=1, code="4821", opponent="MAX", colors=["blau", "grau"])
+    assert fight.my_color_hint() == "DU BIST GRAU"
+    render(fight)
 
 
 # ------------------------------------------------------------------ Zuschauen

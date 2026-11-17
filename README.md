@@ -137,12 +137,13 @@ Kopieren und Einfügen: Im Adressfeld gehen **Strg+V** (einfügen), **Strg+C** (
 **Strg+X** (ausschneiden) und **Entf** (Feld leeren). Im Warteraum kopiert **Strg+C** den
 Party-Code (zum Verschicken per Chat), bei der Code-Eingabe fügt **Strg+V** ihn ein.
 
-**Spielerfarben:** Jeder wählt eine Farbe (beim Namen im Mehrspieler oder in den Einstellungen
-unter **DEINE FARBE**: Blau, Rot, Grün, Gelb, Orange, Weiß). Sie färbt **Handschuhe und Hose** des
-eigenen Boxers und erscheint **beim Namen** – im Kampf, im Ergebnis, im Turnierbaum und auf der
-Webseite. Wählen beide Gegner dieselbe Farbe, bekommt der rechte automatisch eine andere.
-Auch gegen die KI boxt man in seiner Farbe (Volt hat gelbe Handschuhe; wer Gelb wählt, gegen den
-nimmt Volt eine andere Farbe).
+**Spielerfarben:** Der Server lost jedem Spieler beim Erstellen oder Beitreten **zufällig** eine
+Farbe aus (Blau, Rot, Grün, Gelb, Orange, Weiß, Grau, Braun) – wählen kann man sie nicht. In einer
+Party und in einem Turnier hat **jeder eine andere Farbe** (8 Farben für bis zu 8 Plätze). Die
+Farbe färbt **Handschuhe und Hose** des eigenen Boxers und steht **beim Namen** – im Kampf, im
+Ergebnis, im Turnierbaum und auf der Webseite. Im Warteraum steht „DEINE FARBE: …“, zu Beginn
+jedes Kampfs „DU BIST …“. So weiß jeder sofort, welcher Boxer er ist. Gegen die KI bekommt man
+ebenfalls eine zufällige Farbe (nie Gelb – das hat Volt).
 
 Wer die Party erstellt, boxt links, wer beitritt, rechts. Für beide gilt:
 A bewegt den eigenen Boxer nach links, D nach rechts. Nach dem Kampf gibt es eine Revanche,

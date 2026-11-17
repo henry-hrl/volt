@@ -81,9 +81,6 @@ def test_reset_restores_defaults(app):
 # ------------------------------------------------------------- Bildschirme
 def test_settings_scene_changes_volume_and_saves(app):
     scene = SettingsScene(app)
-    key(scene, pygame.K_d)                       # Farbe: blau -> rot
-    assert app.settings.player_color == "rot"
-    key(scene, pygame.K_s)
     key(scene, pygame.K_d)                       # Effekte +10 %
     assert app.settings.sound_volume == pytest.approx(0.7)
     assert json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))["sound_volume"] == 0.7

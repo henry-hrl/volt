@@ -60,9 +60,11 @@ class FightScene(Scene):
     def __init__(self, app, left_bot: ScriptedBot | None = None):
         super().__init__(app)
         self.left_bot = left_bot          # Nur im Smoke-Test: Bot statt Spieler
-        # Meine Farbe (Einstellungen) färbt Handschuhe und Namen; Volt nimmt eine andere
+        # Zufällige Farbe für Handschuhe und Namen (nie Volts Gelb)
+        import random
         from shared import player_colors
-        mine, volt = player_colors.resolve(app.settings.player_color, player_colors.AI_DEFAULT)
+        mine = player_colors.pick(random.Random(), {player_colors.AI_DEFAULT})
+        mine, volt = player_colors.resolve(mine, player_colors.AI_DEFAULT)
         self.skins = (player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt))
         self.colors = (player_colors.rgb(mine), player_colors.rgb(volt))
         self.key_map = build_key_map()

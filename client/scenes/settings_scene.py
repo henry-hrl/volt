@@ -29,11 +29,11 @@ def _draw_background(scene: Scene, world: pygame.Surface) -> None:
 
 class SettingsScene(Scene):
     music = "menu"
-    ROWS = ("color", "sound", "music", "debug_start", "debug_size", "keys", "server", "reset")
-    LABELS = {"color": "DEINE FARBE", "sound": "EFFEKTE", "music": "MUSIK",
-              "debug_start": "DEBUG BEIM START", "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG",
-              "server": "SERVER", "reset": "STANDARD"}
-    ROW_GAP = 26
+    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "server", "reset")
+    LABELS = {"sound": "EFFEKTE", "music": "MUSIK", "debug_start": "DEBUG BEIM START",
+              "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG", "server": "SERVER",
+              "reset": "STANDARD"}
+    ROW_GAP = 29
 
     def __init__(self, app, selected: int = 0, notice: str = ""):
         super().__init__(app)
@@ -59,10 +59,7 @@ class SettingsScene(Scene):
 
     def _change(self, row: str, step: int) -> None:
         s = self.settings
-        if row == "color":
-            from shared import player_colors
-            s.player_color = player_colors.step(s.player_color, step)
-        elif row == "sound":
+        if row == "sound":
             s.sound_volume = round(min(1.0, max(0.0, s.sound_volume + step * 0.1)), 2)
         elif row == "music":
             s.music_volume = round(min(1.0, max(0.0, s.music_volume + step * 0.1)), 2)
@@ -78,8 +75,8 @@ class SettingsScene(Scene):
 
     def _confirm(self, row: str) -> None:
         audio.play("menu_select")
-        if row in ("debug_start", "debug_size", "color"):
-            self._change(row, 0 if row == "debug_size" else 1)
+        if row in ("debug_start", "debug_size"):
+            self._change(row, 1 if row == "debug_start" else 0)
         elif row == "keys":
             self.next_scene = KeybindScene(self.app)
         elif row == "server":
@@ -110,9 +107,7 @@ class SettingsScene(Scene):
         s = self.settings
         if row == "server":
             return s.multiplayer_server
-        from shared import player_colors
         values = {
-            "color": player_colors.label(s.player_color),
             "sound": f"{s.sound_volume:.0%}",
             "music": f"{s.music_volume:.0%}",
             "debug_start": "AN" if s.debug_at_start else "AUS",
@@ -138,9 +133,6 @@ class SettingsScene(Scene):
             font.draw(ui, self.LABELS[row], (box.left + 30, y), color, scale=2)
             value = self.value_text(row)
             scale = 1 if row == "server" and len(value) > 20 else 2
-            if row == "color":       # die Farbe selbst zeigen
-                from shared import player_colors
-                color = player_colors.rgb(self.settings.player_color)
             value_rect = font.draw(ui, value, (box.right - 16, y + (3 if scale == 1 else 0)), color,
                                    scale=scale, align="right")
             option_row_spots(pygame.Rect(box.left + 6, y - 6, box.width - 12, self.ROW_GAP),

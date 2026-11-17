@@ -244,13 +244,7 @@ class NameScene(Scene):
         super().__init__(app)
         self.first = first             # erster Besuch im Mehrspieler: Name wird abgefragt
         self.text = "" if first and not app.settings.name_chosen else app.settings.player_name
-        self.color = app.settings.player_color   # Spielerfarbe: mit Pfeil links/rechts wählen
         self.error = ""
-
-    def _set_color(self, color: str) -> None:
-        if color != self.color:
-            self.color = color
-            audio.play("menu_move")
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -264,8 +258,6 @@ class NameScene(Scene):
                 self.next_scene = MultiplayerMenuScene(self.app)
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self._save()
-        elif event.key in (pygame.K_LEFT, pygame.K_RIGHT):
-            self._set_color(player_colors.step(self.color, -1 if event.key == pygame.K_LEFT else 1))
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         elif event.key == pygame.K_DELETE:
@@ -286,7 +278,6 @@ class NameScene(Scene):
             return
         settings = self.app.settings
         settings.player_name = netplay.clean_name(self.text)
-        settings.player_color = self.color
         settings.name_chosen = True
         settings.save()
         audio.play("menu_select")
@@ -311,39 +302,19 @@ class NameScene(Scene):
         box = pygame.Rect(UI_WIDTH // 2 - 150, 104, 300, 50)
         panel(ui, box)
         cursor = "_" if (self.tick // 20) % 2 == 0 else " "
-        font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 14), player_colors.rgb(self.color), scale=3,
-                  align="center")
-        self._draw_colors(ui, 164)
-        info = pygame.Rect(60, 214, UI_WIDTH - 120, 50)
+        font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 14), pal.WHITE, scale=3, align="center")
+        info = pygame.Rect(60, 170, UI_WIDTH - 120, 64)
         panel(ui, info, border=pal.SLATE)
         font.draw(ui, f"HÖCHSTENS {config.PLAYER_NAME_LENGTH} ZEICHEN: BUCHSTABEN, ZIFFERN, LEERZEICHEN, - UND _",
                   (UI_WIDTH // 2, info.top + 8), pal.GREY, align="center")
-        font.draw(ui, "NAME UND FARBE SIEHT MAN IM KAMPF, IM TURNIERBAUM UND AUF DER WEBSEITE.",
+        font.draw(ui, "DEIN NAME STEHT IM KAMPF, IM TURNIERBAUM UND AUF DER WEBSEITE.",
                   (UI_WIDTH // 2, info.top + 21), pal.GREY, align="center")
+        font.draw(ui, "DEINE FARBE (HANDSCHUHE UND NAME) LOST DER SERVER IN JEDER PARTY ZUFÄLLIG AUS.",
+                  (UI_WIDTH // 2, info.top + 34), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 35), pal.RED, align="center")
-        font.draw(ui, "ENTER: SPEICHERN   PFEIL LINKS/RECHTS: FARBE   ENTF: LEEREN   ESC: ABBRECHEN",
+            font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 48), pal.RED, align="center")
+        font.draw(ui, "ENTER: SPEICHERN   ENTF: LEEREN   ESC: ABBRECHEN",
                   (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
-
-    def _draw_colors(self, ui: pygame.Surface, top: int) -> None:
-        """Farbfelder zum Anklicken – die Farbe der Handschuhe und des Namens."""
-        font = self.app.font
-        size, gap = 22, 8
-        width = len(player_colors.KEYS) * (size + gap) - gap
-        left = UI_WIDTH // 2 - width // 2 + 30
-        font.draw(ui, "FARBE:", (left - 14, top + 7), pal.WHITE, align="right")
-        for i, key in enumerate(player_colors.KEYS):
-            rect = pygame.Rect(left + i * (size + gap), top, size, size)
-            chosen = key == self.color
-            pygame.draw.rect(ui, pal.BLACK, rect.inflate(6, 6))
-            pygame.draw.rect(ui, player_colors.rgb(key), rect)
-            pygame.draw.rect(ui, player_colors.shade(key), rect, 2)
-            if chosen:
-                pygame.draw.rect(ui, pal.WHITE, rect.inflate(6, 6), 2)
-            elif mouse.hovered(rect):
-                pygame.draw.rect(ui, pal.SLATE, rect.inflate(6, 6), 1)
-            mouse.add(rect.inflate(6, 6), action=lambda key=key: self._set_color(key))
-        font.draw(ui, player_colors.label(self.color), (left + width + 14, top + 7), player_colors.rgb(self.color))
 
 
 # ---------------------------------------------------------------------------
@@ -710,16 +681,16 @@ class LobbyScene(Scene):
         self.in_party = False
         self.copied_ticks = 0     # zeigt kurz "CODE KOPIERT!"
         name = app.settings.player_name
-        color = app.settings.player_color
+        self.color = (resume or {}).get("color")     # Farbe, die der Server ausgelost hat
         if resume is not None:
             # Schon in der Party (z. B. nach "Gegner entfernen"): nur wieder warten
             self.code, self.role, self.in_party = resume["code"], resume.get("role", 0), True
             self.public = bool(resume.get("public"))
             self.status = "WARTE AUF DEN MITSPIELER ..."
         elif self.joining:
-            self.client.send({"type": "join", "code": code, "name": name, "color": color})
+            self.client.send({"type": "join", "code": code, "name": name})
         else:
-            self.client.send({"type": "create", "name": name, "color": color, **(create or {})})
+            self.client.send({"type": "create", "name": name, **(create or {})})
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -738,6 +709,7 @@ class LobbyScene(Scene):
             kind = message.get("type")
             if kind == "party":
                 self.code, self.role, self.in_party = message["code"], message["role"], True
+                self.color = message.get("color", self.color)
                 self.public = bool(message.get("public", self.public))
                 self.status = "WARTE AUF DEN MITSPIELER ..."
             elif kind == "tournament":
@@ -798,6 +770,9 @@ class LobbyScene(Scene):
         dots = "." * (1 + (self.tick // 20) % 3)
         font.draw(ui, self.status.rstrip(". ") + " " + dots, (UI_WIDTH // 2, 222), pal.GREEN,
                   scale=2, align="center")
+        if self.color:
+            font.draw(ui, f"DEINE FARBE: {player_colors.label(self.color)}", (UI_WIDTH // 2, 244),
+                      player_colors.rgb(self.color), align="center")
         if not self.in_party and self.tick > 5 * config.TICKS_PER_SECOND:
             font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
                       (UI_WIDTH // 2, 248), pal.GREY, align="center")
@@ -1040,17 +1015,15 @@ class TournamentScene(Scene):
                 text = "FREILOS" if fixture.get("decided") else "?"
                 font.draw(ui, text, (box.left + 6, y + 3), pal.SLATE, shadow=None)
                 continue
-            if fixture.get("decided"):
-                color = pal.GREEN if fixture.get("winner") == key else pal.SLATE
-            else:
-                color = pal.WHITE
-            if name == self.me:
-                color = pal.YELLOW if not fixture.get("decided") or fixture.get("winner") == key else pal.ORANGE
-            # kleiner Streifen in der Spielerfarbe (wie Handschuhe und Name im Kampf)
+            # Name in der Spielerfarbe (wie Handschuhe und Name im Kampf); wer verloren hat, wird grau
             swatch = self.state.get("colors", {}).get(name)
+            lost = fixture.get("decided") and fixture.get("winner") not in (None, key)
+            color = pal.SLATE if lost else player_colors.rgb(swatch) if swatch else pal.WHITE
             if swatch:
                 pygame.draw.rect(ui, player_colors.rgb(swatch), (box.left + 4, y + 1, 3, 12))
-            font.draw(ui, name, (box.left + 10, y), color, scale=2, shadow=None)
+            text = font.draw(ui, name, (box.left + 10, y), color, scale=2, shadow=None)
+            if name == self.me:
+                font.draw(ui, "(DU)", (text.right + 5, y + 4), pal.YELLOW, shadow=None)
         note = ("ZUSCHAUEN" if selected else "LÄUFT") if live else fixture.get("note", "")
         if note and note != "FREILOS":
             font.draw(ui, note, (box.right - 5, box.top + 16), pal.YELLOW if live else pal.GREY,
@@ -1228,8 +1201,19 @@ class OnlineFightScene(FightScene):
     def draw_screen(self, screen: pygame.Surface) -> None:
         """Keine DEBUG-Ansicht im Mehrspieler (es gibt hier keine KI)."""
 
+    def my_color_hint(self) -> str:
+        """"DU BIST ROT" – damit jeder sofort weiß, welcher Boxer er ist."""
+        return f"DU BIST {player_colors.label(self.color_keys[self.role])}"
+
     def draw_ui(self, ui: pygame.Surface) -> None:
         FightScene.draw_ui(self, ui)        # HUD, Effekte, Banner; "paused" zeichnet das Menü
+        intro = self.engine.phase.value == "INTRO" or self.tick < 4 * config.TICKS_PER_SECOND
+        if intro and not self.notice and not isinstance(self, SpectateScene):
+            box = pygame.Rect(UI_WIDTH // 2 - 110, 84, 220, 28)
+            pygame.draw.rect(ui, pal.BLACK, box)
+            pygame.draw.rect(ui, self.colors[self.role], box, 2)
+            self.app.font.draw(ui, self.my_color_hint(), (box.centerx, box.top + 7), self.colors[self.role],
+                               scale=2, align="center")
         if self.notice:
             dim(ui)
             self.app.font.draw(ui, self.notice, (UI_WIDTH // 2, 150), pal.YELLOW, scale=2,

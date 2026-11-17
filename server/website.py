@@ -24,7 +24,7 @@ def _hex(color: tuple[int, int, int]) -> str:
 
 COLORS = {name.lower().replace("_", "-"): _hex(getattr(palette, name)) for name in (
     "BLACK", "NIGHT", "PURPLE", "SLATE", "WHITE", "RED", "DARK_RED", "ORANGE", "YELLOW",
-    "GREEN", "BLUE", "DARK_BLUE", "GREY")}
+    "GREEN", "BLUE", "DARK_BLUE", "GREY", "BROWN")}
 
 PAGE = r"""<!doctype html>
 <html lang="de">
@@ -278,7 +278,8 @@ function uptime(seconds) {
 }
 
 // Spielerfarben aus dem Spiel -> Farben der Seite (shared/player_colors.py)
-const PLAYER = {blau: "blue", rot: "red", gruen: "green", gelb: "yellow", orange: "orange", weiss: "white"};
+const PLAYER = {blau: "blue", rot: "red", gruen: "green", gelb: "yellow", orange: "orange", weiss: "white",
+                grau: "grey", braun: "brown"};
 const REASONS = {KO: "K.O.", PUNKTE: "Punkte", AUFGABE: "Aufgabe", "DOPPEL-KO": "Doppel-K.O."};
 const PHASES = {INTRO: "Gleich geht es los", ROUND_BREAK: "Rundenpause", MATCH_OVER: "Vorbei"};
 

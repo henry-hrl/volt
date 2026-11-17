@@ -43,7 +43,7 @@ class Player:
     def __init__(self, send):
         self.send = send
         self.name = "SPIELER"
-        self.color = player_colors.DEFAULT                 # Spielerfarbe (Handschuhe + Name)
+        self.color = player_colors.DEFAULT                 # Spielerfarbe: vergibt der Server zufällig
         self.room: Party | Tournament | None = None   # Party oder Turnier, in dem er gerade ist
         self.match: Match | None = None                # der Kampf, in dem er gerade boxt
         self.watching: Match | None = None             # der Kampf, bei dem er zuschaut (Turnier)
@@ -273,6 +273,8 @@ class Tournament:
         return self.state == "waiting" and not self.full
 
     def add(self, player: Player) -> None:
+        # zufällige Farbe, die im Turnier noch niemand hat (8 Farben für bis zu 8 Plätze)
+        player.color = player_colors.pick(self.rng, {e.color for e in self.entrants})
         taken = {e.name for e in self.entrants}
         name, number = player.name, 2
         while name in taken:               # gleiche Namen unterscheidbar machen
@@ -492,8 +494,7 @@ class PartyManager:
     def _set_name(self, player: Player, message: dict) -> None:
         if "name" in message:
             player.name = clean_name(message.get("name"))
-        if "color" in message:
-            player.color = player_colors.clean(message.get("color"))
+
 
     def _create(self, player: Player, message: dict) -> None:
         if player.room is not None:
@@ -516,7 +517,9 @@ class PartyManager:
         party = Party(code, player, public)
         self.parties[code] = party
         player.room, player.role = party, 0
-        player.send({"type": "party", "code": code, "role": 0, "mode": "duel", "public": public})
+        player.color = player_colors.pick(self.rng)          # zufällige Farbe
+        player.send({"type": "party", "code": code, "role": 0, "mode": "duel", "public": public,
+                     "color": player.color})
         log(f"Party {code} erstellt ({visibility}, {len(self.parties)} aktiv)")
 
     def _join(self, player: Player, message: dict) -> None:
@@ -544,8 +547,9 @@ class PartyManager:
                 return
             party.players[1] = player
             player.room, player.role = party, 1
+            player.color = player_colors.pick(self.rng, {party.players[0].color})   # nie dieselbe
             player.send({"type": "party", "code": code, "role": 1, "mode": "duel",
-                         "public": party.public})
+                         "public": party.public, "color": player.color})
             log(f"Party {code}: zweiter Spieler ist da, der Kampf beginnt")
             party.start()
 
@@ -658,7 +662,7 @@ class PartyManager:
             room.rematch = [False, False]
             room.created = time.monotonic()   # die Party wartet wieder auf einen Mitspieler
             player.send({"type": "party", "code": room.code, "role": 0, "mode": "duel",
-                         "public": room.public})
+                         "public": room.public, "color": player.color})
             log(f"Party {room.code}: {guest.name} wurde entfernt, warte auf neuen Mitspieler")
 
     def disconnect(self, player: Player) -> None:

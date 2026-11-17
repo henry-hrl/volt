@@ -24,7 +24,7 @@ def draw_arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None
     app.ring.draw_background(world, scene.tick, excitement=0.15, logo=False)
     if boxers:
         from shared import player_colors
-        mine, volt = player_colors.resolve(app.settings.player_color, player_colors.AI_DEFAULT)
+        mine, volt = player_colors.DEFAULT, player_colors.AI_DEFAULT
         left, right = player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt)
         for x, skin, facing in ((MENU_BOXER_X[0], left, 1), (MENU_BOXER_X[1], right, -1)):
             app.ring.draw_shadow(world, x)

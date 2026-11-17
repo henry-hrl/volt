@@ -19,7 +19,6 @@ DEFAULTS = {
     "music_volume": config.MUSIC_VOLUME,
     "debug_at_start": config.DEBUG_AT_START,
     "debug_size": config.DEBUG_SIZE,
-    "multiplayer_server": config.MULTIPLAYER_SERVER,
     "player_name": "SPIELER",
 }
 RESERVED_KEYS = {"f11"}   # F11 bleibt immer Vollbild
@@ -31,7 +30,9 @@ class Settings:
     music_volume: float = DEFAULTS["music_volume"]
     debug_at_start: bool = DEFAULTS["debug_at_start"]
     debug_size: str = DEFAULTS["debug_size"]
-    multiplayer_server: str = DEFAULTS["multiplayer_server"]   # Adresse des Mehrspieler-Servers
+    # Adresse des Mehrspieler-Servers. Erst beim Anlegen gelesen, weil die EXE beim Start
+    # ihre eigene Voreinstellung setzt (siehe client/userdata.py).
+    multiplayer_server: str = field(default_factory=lambda: config.MULTIPLAYER_SERVER_DEFAULT)
     player_name: str = DEFAULTS["player_name"]                 # Name im Mehrspieler-Modus
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 

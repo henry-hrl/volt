@@ -88,6 +88,8 @@ def compose(screen: pygame.Surface, world: pygame.Surface, ui: pygame.Surface, o
 
 def run(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    from client import userdata
+    userdata.prepare()          # EXE: mitgelieferte Modelle in den Benutzerordner kopieren
     pygame.init()
     screen = create_window()
     world = pygame.Surface((config.INTERNAL_WIDTH, config.INTERNAL_HEIGHT))
@@ -97,6 +99,9 @@ def run(argv: list[str] | None = None) -> int:
     app.audio = audio.init()
     app.difficulty = args.difficulty
     app.use_server = not args.offline and (args.server or not args.smoke)
+    if not args.smoke and not args.offline:
+        from client.updater import UpdateCheck
+        app.update_check = UpdateCheck()     # fragt im Hintergrund nach einer neueren Version
     scene = first_scene(app, args)
     app.audio.set_music(scene.music)
 

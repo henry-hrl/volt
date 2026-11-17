@@ -31,7 +31,10 @@ import time
 
 import websockets
 
-from server import website
+from websockets.datastructures import Headers
+from websockets.http11 import Response
+
+from server import downloads, website
 from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tournament,  # noqa: F401
                                       log)
 from shared import config
@@ -86,14 +89,20 @@ def answer_web_request(connection, request, manager: PartyManager):
     """Beantwortet normale Web-Anfragen (Browser, Erreichbarkeits-Prüfung des Hosters).
     Echte WebSocket-Anfragen der Spiele bekommen None und werden durchgelassen.
 
-        /            die Webseite mit Live-Statistik
-        /api/stats   die Zahlen als JSON (holt sich die Webseite alle 2 Sekunden)
-        /healthz     kurzes "OK" für die Erreichbarkeits-Prüfung
+        /             die Webseite mit Live-Statistik
+        /api/stats    die Zahlen als JSON (holt sich die Webseite alle 2 Sekunden)
+        /api/version  welche Spielversion es zum Herunterladen gibt (fragt das Spiel ab)
+        /download     die Spiel-EXE (siehe server/downloads.py)
+        /healthz      kurzes "OK" für die Erreichbarkeits-Prüfung
     """
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
     path = request.path.split("?")[0]
-    if path == "/api/stats":
+    if path == "/download":
+        return _download_response(connection)
+    if path == "/api/version":
+        body, content_type = json.dumps(downloads.version_info(), ensure_ascii=False), "application/json"
+    elif path == "/api/stats":
         body, content_type = json.dumps(manager.live_stats(), ensure_ascii=False), "application/json"
     elif path == "/healthz":
         body, content_type = "OK\n", "text/plain"
@@ -106,6 +115,23 @@ def answer_web_request(connection, request, manager: PartyManager):
     response.headers["Content-Type"] = f"{content_type}; charset=utf-8"
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def _download_response(connection):
+    """Schickt die EXE als Datei zum Speichern ("Content-Disposition: attachment")."""
+    found = downloads.exe_bytes()
+    if found is None:
+        return connection.respond(http.HTTPStatus.NOT_FOUND,
+                                  "Auf diesem Server liegt noch keine Spiel-Version zum Herunterladen.\n")
+    info, data = found
+    headers = Headers()
+    headers["Content-Type"] = "application/vnd.microsoft.portable-executable"
+    headers["Content-Length"] = str(len(data))
+    headers["Content-Disposition"] = f'attachment; filename="{info["file"]}"'
+    headers["Cache-Control"] = "no-cache"
+    headers["X-Game-Version"] = info["version"]
+    log(f"Download der Version {info['version']} gestartet")
+    return Response(http.HTTPStatus.OK, "OK", headers, data)
 
 
 async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLAYER_PORT,

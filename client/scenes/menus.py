@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import pygame
 
+from client import audio
 from client.render import palette as pal
 from client.render.hud import UI_HEIGHT, UI_WIDTH, dim, panel
 from client.render.ring import FLOOR_Y
 from client.scenes.base import MENU_BACK, Menu, Scene
 from shared import config
+from shared.version import GAME_VERSION
 from shared.fighter import FighterState
 
 
@@ -53,6 +55,25 @@ class TitleScene(Scene):
             self.next_scene = SettingsScene(self.app)
         elif choice == "quit" or event.key == pygame.K_ESCAPE:
             self.quit_requested = True
+        elif event.key == pygame.K_u and self.update_available():
+            self._start_update()
+
+    # ------------------------------------------------------------- Update
+    def update_available(self) -> dict | None:
+        """Infos zur neueren Version, wenn die Prüfung beim Start eine gefunden hat."""
+        check = getattr(self.app, "update_check", None)
+        return check.available if check is not None and check.done else None
+
+    def _start_update(self) -> None:
+        from shared import config
+        from client import updater
+        info = self.update_available()
+        audio.play("menu_select")
+        if config.FROZEN:
+            from client.scenes.update_scene import UpdateScene
+            self.next_scene = UpdateScene(self.app, info)
+        else:                       # ohne EXE: Download-Seite im Browser öffnen
+            updater.open_download_page(info)
 
     def draw_world(self, world: pygame.Surface) -> None:
         draw_arena(self, world)
@@ -69,8 +90,16 @@ class TitleScene(Scene):
         self.menu.draw(ui, font, UI_WIDTH // 2, 126, self.tick)
         font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 250),
                   pal.WHITE, align="center")
-        font.draw(ui, "INFORMATIK-PROJEKT 2026", (UI_WIDTH // 2, UI_HEIGHT - 20), pal.GREY,
-                  align="center")
+        update = self.update_available()
+        if update:
+            color = pal.YELLOW if (self.tick // 20) % 2 == 0 else pal.ORANGE
+            box = pygame.Rect(UI_WIDTH // 2 - 170, 268, 340, 32)
+            panel(ui, box, border=color)
+            font.draw(ui, f"NEUE VERSION {update.get('version', '')} VERFÜGBAR!", (UI_WIDTH // 2, box.top + 6),
+                      color, align="center")
+            font.draw(ui, "U: JETZT AKTUALISIEREN", (UI_WIDTH // 2, box.top + 18), pal.WHITE, align="center")
+        font.draw(ui, f"INFORMATIK-PROJEKT 2026   VERSION {GAME_VERSION}", (UI_WIDTH // 2, UI_HEIGHT - 20),
+                  pal.GREY, align="center")
 
 
 # ---------------------------------------------------------------------------

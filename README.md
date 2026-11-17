@@ -34,6 +34,7 @@ Hinweis: Eine eigene Umgebung ist wichtig, weil sich das alte `pygame` und `pyga
 | `start_game.bat` | Startet das Spiel (richtet beim ersten Mal automatisch alles ein) |
 | `train.bat` | Trainiert die KI ohne Grafik (jede Stufe einzeln, neu oder weiter) |
 | `start_multiplayer_server.bat` | Startet den Mehrspieler-Server (Mensch gegen Mensch über das Netzwerk) |
+| `build_exe.bat` | Baut `KI-im-Ring.exe` (läuft ohne Python) und stellt sie auf Wunsch zum Download bereit |
 | `run_tests.bat` | Führt alle automatischen Tests und einen kurzen Smoke-Test aus |
 
 **Mit Server spielen:** erst `start_server.bat`, dann `start_game.bat`. Unten rechts im Kampf steht
@@ -49,6 +50,47 @@ Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
 Ablauf gegen die KI: Titel → GEGEN DIE KI → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
 (Sieger, Treffer, Trefferquote, Blocks …) → Revanche oder Hauptmenü.
+
+## EXE bauen und verteilen
+
+Mit **`build_exe.bat`** entsteht aus dem Spiel eine einzige Datei **`dist\KI-im-Ring.exe`** (gut 25 MB).
+Sie enthält Python, pygame-ce, numpy, das ganze Spiel und die trainierte KI – Mitspieler brauchen
+also nichts zu installieren.
+
+1. `build_exe.bat` doppelklicken. Es fragt, ob die EXE gleich zum Herunterladen bereitgestellt
+   werden soll (J/N), und dann nach der **Versionsnummer** (Enter übernimmt den Vorschlag,
+   z. B. 1.0.0 → 1.0.1).
+2. Das Skript lässt die Tests laufen, baut die EXE (1–3 Minuten) und startet sie zum Selbsttest
+   kurz im Smoke-Test-Modus (ein Spielfenster ist ein paar Sekunden zu sehen).
+3. Mit „J“ landet die EXE zusätzlich in **`downloads/`**. Danach hochladen:
+   `git add shared/version.py downloads` → `git commit -m "Version 1.0.1"` → `git push`.
+   Render baut den Server neu und bietet die EXE an.
+
+**Herunterladen:** Auf der Webseite des Servers erscheint der Bereich **„Spiel herunterladen“**
+mit Versionsnummer und Größe. Die Datei kommt direkt vom Server (`/download`).
+
+**Automatische Updates:** Die EXE fragt beim Start den eingestellten Server, ob es eine neuere
+Version gibt (`/api/version`). Wenn ja, steht im Titelbildschirm **„NEUE VERSION … VERFÜGBAR –
+U: JETZT AKTUALISIEREN“**. Mit **U** lädt das Spiel die neue EXE herunter (mit Fortschrittsbalken
+und Prüfsumme), mit **Enter** startet es neu: Ein kleines Hilfsskript wartet, bis das Spiel
+geschlossen ist, ersetzt die Datei und startet die neue Version (Protokoll:
+`%TEMP%\ki-im-ring-update.log`). Wer das Spiel mit `start_game.bat` startet, bekommt mit U
+stattdessen die Download-Seite im Browser.
+
+**Gut zu wissen:**
+
+- Die EXE speichert Einstellungen, Lernstand und Spielerprofil in `%APPDATA%\KI im Ring`. Nach
+  einem Update werden dort die Modelle und Trainings-Logs durch die neuen ersetzt; Einstellungen,
+  Spielerprofil und das Protokoll der eigenen Kämpfe bleiben erhalten.
+- Als Server-Adresse ist in der EXE die aus deinen eigenen Einstellungen voreingestellt
+  (z. B. `volt-cj5j.onrender.com`), damit Mitspieler sofort online spielen können.
+- Windows kennt die EXE nicht (sie ist nicht signiert). Beim ersten Start einer heruntergeladenen
+  EXE warnt SmartScreen: **„Weitere Informationen“ → „Trotzdem ausführen“**. Updates über das Spiel
+  selbst lösen diese Warnung nicht aus.
+- Die EXE liegt im Git-Repository, damit Render sie ausliefern kann. Jede Version macht das
+  Repository um gut 25 MB größer – für ein Schulprojekt mit einigen Versionen ist das in Ordnung.
+- Direkt in der Konsole: `build_exe.bat --version 1.2.0 --publish` (ohne Fragen),
+  `--ohne-tests`, `--ohne-selbsttest`, `--server ADRESSE` (andere Voreinstellung).
 
 ## Mehrspieler (Mensch gegen Mensch)
 
@@ -169,6 +211,7 @@ shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
   observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
   protocol.py    Nachrichtenformate Spiel <-> KI-Server (JSON)
   netplay.py     Nachrichtenformate Spiel <-> Mehrspieler-Server
+  version.py     Versionsnummer des Spiels (setzt build_exe.bat)
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
   pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
@@ -185,6 +228,8 @@ client/   das Spiel mit Fenster (pygame-ce)
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
   net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
   multiplayer.py   Verbindung zum Mehrspieler-Server und Server-Prüfung
+  updater.py       Update-Prüfung, Download und Austausch der EXE
+  userdata.py      EXE: Daten im Benutzerordner (%APPDATA%\KI im Ring) vorbereiten
   clipboard.py     Zwischenablage (Strg+C / Strg+V)
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
@@ -199,7 +244,11 @@ server/   KI-Server und Training
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
+  downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-server.txt  nur das, was der Mehrspieler-Server beim Hoster braucht (websockets)
+requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
+tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
+downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
 render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)

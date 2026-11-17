@@ -76,6 +76,13 @@ PAGE = r"""<!doctype html>
   td { border-bottom: 2px solid var(--night); }
   .empty { color: var(--grey); padding: 8px 0; }
   .how { color: var(--grey); line-height: 2; }
+  .download { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+  .download-info { line-height: 2; }
+  .button { display: inline-block; padding: 14px 18px; background: var(--yellow); text-decoration: none;
+            border: 4px solid var(--black); box-shadow: 4px 4px 0 var(--dark-red); }
+  .button:hover, .button:focus-visible { background: var(--white); outline: none; }
+  .button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--dark-red); }
+  .button .px svg { filter: none; }
   .how strong { color: var(--white); font-weight: normal; }
   footer { margin-top: 30px; color: var(--slate); text-align: center; }
   @media (prefers-reduced-motion: reduce) { .lamp { animation: none; } }
@@ -129,8 +136,23 @@ PAGE = r"""<!doctype html>
     <div class="label"><span class="px" data-scale="2">Laufzeit</span></div></div>
 </div>
 
+<div id="download-area" hidden>
+<h2><span class="px" data-scale="3" data-color="yellow">Spiel herunterladen</span></h2>
+<div class="panel download">
+  <a class="button" href="/download" id="download-link">
+    <span class="px" data-scale="3" data-color="black">Herunterladen</span>
+  </a>
+  <div class="download-info">
+    <div><span class="px" data-scale="2" id="download-version">Version</span></div>
+    <div><span class="px" data-scale="2" data-color="grey" id="download-size">Windows</span></div>
+    <div><span class="px" data-scale="2" data-color="grey">Einfach starten - Python wird nicht gebraucht.</span></div>
+  </div>
+</div>
+</div>
+
 <h2><span class="px" data-scale="3" data-color="yellow">So spielst du mit</span></h2>
 <div class="panel quiet how">
+  <div><span class="px" data-scale="2">0. Spiel herunterladen (oben) und starten</span></div>
   <div><span class="px" data-scale="2">1. Im Spiel: Mehrspieler - Server ändern</span></div>
   <div><span class="px" data-scale="2" data-color="white" id="address">2. Adresse eintragen</span></div>
   <div><span class="px" data-scale="2">3. Party erstellen oder einer öffentlichen Party beitreten</span></div>
@@ -231,7 +253,19 @@ async function refresh() {
 
 document.querySelectorAll(".px").forEach(element => setText(element, element.textContent));
 setText(document.getElementById("address"), "2. Adresse eintragen: " + location.host);
+async function loadDownload() {
+  try {
+    const info = await (await fetch("/api/version", {cache: "no-store"})).json();
+    if (!info.download) return;
+    setText(document.getElementById("download-version"), "Version " + info.download.version);
+    const megabytes = (info.download.size / 1024 / 1024).toFixed(1).replace(".", ",");
+    setText(document.getElementById("download-size"), "Windows - " + megabytes + " MB");
+    document.getElementById("download-area").hidden = false;
+  } catch (error) { /* ohne Download-Angebot einfach nichts anzeigen */ }
+}
+
 refresh();
+loadDownload();
 setInterval(refresh, 2000);
 </script>
 </body>

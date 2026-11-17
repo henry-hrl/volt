@@ -5,6 +5,8 @@ an EINER Stelle ändern kann, ohne den Code der Engine anfassen zu müssen.
 Alle Zeitangaben sind in "Ticks": Die Engine rechnet mit festen 60 Ticks pro Sekunde.
 """
 
+import os
+import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -94,7 +96,7 @@ DEBUG_AT_START = False     # DEBUG-Ansicht (F1) zu Beginn jedes Kampfes eingeble
 # Größe der DEBUG-Ansicht: Bildschirmpixel pro Pixel der UI-Ebene ("gross" = wie das HUD)
 DEBUG_SIZES = {"klein": 1.0, "mittel": 1.5, "gross": 2.0}
 DEBUG_SIZE = "mittel"
-SETTINGS_FILE = Path(__file__).resolve().parent.parent / "einstellungen.json"  # eigene Einstellungen
+# (SETTINGS_FILE steht weiter unten bei den Speicherorten)
 
 PLAYER_NAME = "Du"
 AI_NAME = "Volt"           # Name des KI-Boxers (ein eigener Roboter-Entwurf)
@@ -171,6 +173,8 @@ SERVER_TIMEOUT = 0.5           # Sekunden ohne Antwort -> Server gilt als ausgef
 MULTIPLAYER_BIND = "0.0.0.0"              # der Server lauscht auf allen Netzwerk-Adressen
 MULTIPLAYER_PORT = 8766
 MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verbindet (einstellbar)
+# Voreinstellung (die EXE bringt ihre eigene mit, siehe client/userdata.py)
+MULTIPLAYER_SERVER_DEFAULT = MULTIPLAYER_SERVER
 # Sekunden Geduld beim Verbinden. Großzügig, weil kostenlose Hoster den Server nach einer
 # Pause "schlafen legen" und er beim ersten Verbinden bis zu einer Minute zum Aufwachen braucht.
 MULTIPLAYER_CONNECT_TIMEOUT = 75.0
@@ -185,9 +189,23 @@ TOURNAMENT_KEEP_SECONDS = 300             # so lange bleibt ein beendetes Turnie
 # KI: Beobachtung, Entscheidungen, Lernen
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODEL_DIR = PROJECT_ROOT / "server" / "models"           # Q-Tabellen als JSON
+
+# Läuft das Spiel als EXE (mit PyInstaller gebaut)? Dann liegen die mitgelieferten Dateien in
+# einem schreibgeschützten Entpack-Ordner (BUNDLE_DIR), und alles, was das Spiel speichert
+# (Einstellungen, Lernstand, Spielerprofil), kommt in den Benutzerordner (USER_DATA_DIR).
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", PROJECT_ROOT))
+USER_DATA_DIR = (Path(os.environ.get("APPDATA") or Path.home()) / "KI im Ring") if FROZEN else PROJECT_ROOT
+
+if FROZEN:
+    MODEL_DIR = USER_DATA_DIR / "models"                   # Q-Tabellen als JSON
+    LOG_DIR = USER_DATA_DIR / "logs"                       # Trainings-CSV, Kampf-Protokoll
+else:
+    MODEL_DIR = PROJECT_ROOT / "server" / "models"
+    LOG_DIR = PROJECT_ROOT / "server" / "logs"
 PROFILE_DIR = MODEL_DIR / "profiles"                       # Vorhersage-Statistik pro Spieler
-LOG_DIR = PROJECT_ROOT / "server" / "logs"                 # Trainings-CSV, Lernkurve, Kampf-Protokoll
+SETTINGS_FILE = USER_DATA_DIR / "einstellungen.json"       # eigene Einstellungen
+DOWNLOAD_DIR = PROJECT_ROOT / "downloads"                  # hier liegt die EXE zum Herunterladen
 DEFAULT_PROFILE = "standard"
 
 # Diskretisierung (aus vielen genauen Zahlen werden wenige Stufen -> kleine Q-Tabelle)

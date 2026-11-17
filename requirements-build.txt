@@ -1,0 +1,2 @@
+# Nur zum Bauen der EXE (build_exe.bat installiert das bei Bedarf selbst).
+pyinstaller>=6.0

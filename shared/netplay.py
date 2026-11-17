@@ -132,6 +132,18 @@ def server_url(text: str, default_port: int) -> str:
     return f"{scheme}://{host}:{port}"
 
 
+def http_url(text: str, path: str, default_port: int) -> str:
+    """Web-Adresse auf demselben Server, z. B. für die Versions-Abfrage und den Download:
+    ws://rechner:8766 -> http://rechner:8766/api/version, wss://... -> https://..."""
+    websocket = server_url(text, default_port)
+    scheme, rest = websocket.split("://", 1)
+    host, port = rest.rsplit(":", 1)
+    web_scheme = "https" if scheme == "wss" else "http"
+    standard = (web_scheme == "https" and port == "443") or (web_scheme == "http" and port == "80")
+    address = host if standard else f"{host}:{port}"
+    return f"{web_scheme}://{address}/{path.lstrip('/')}"
+
+
 NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789 -_"   # erlaubte Zeichen in Spielernamen
 
 

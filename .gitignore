@@ -19,6 +19,11 @@ server/models/profiles/
 # Persönliche Einstellungen (Lautstärke, Tasten)
 einstellungen.json
 
+# Zwischenstände und Ergebnis von build_exe.bat. Die fertige EXE zum Herunterladen liegt in
+# downloads/ und wird bewusst eingecheckt, damit der Server (z. B. bei Render) sie ausliefern kann.
+build/
+dist/
+
 # Editor / Betriebssystem
 .vscode/
 .idea/

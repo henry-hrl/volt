@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import pygame
 
+from client import mouse
+
 MENU_UP = (pygame.K_UP, pygame.K_w)
 MENU_DOWN = (pygame.K_DOWN, pygame.K_s)
 MENU_CONFIRM = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_j)
@@ -20,6 +22,7 @@ MENU_BACK = (pygame.K_ESCAPE, pygame.K_BACKSPACE)
 
 class Scene:
     music: str | None = None   # "menu" = Menü-Melodie, None = keine Musik
+    mouse_enabled = True       # False = Maus aus und unsichtbar (z. B. im laufenden Kampf)
 
     def __init__(self, app):
         self.app = app
@@ -49,7 +52,7 @@ class Scene:
 
 
 class Menu:
-    """Einfache Menüliste: hoch/runter wählen, Enter bestätigen."""
+    """Einfache Menüliste: hoch/runter wählen, Enter bestätigen – oder mit der Maus anklicken."""
 
     def __init__(self, items: list[tuple[str, str]]):
         self.items = items     # Liste von (Anzeigetext, Schlüssel)
@@ -73,10 +76,21 @@ class Menu:
             return self.selected_key
         return None
 
+    def hover(self, index: int) -> None:
+        """Maus steht über einem Eintrag: ihn auswählen."""
+        if index != self.selected:
+            from client import audio
+            self.selected = index
+            audio.play("menu_move")
+
     def draw(self, ui, font, center_x: int, top: int, tick: int, scale: int = 2, gap: int = 22) -> None:
         from client.render import palette as pal
         for i, (label, _) in enumerate(self.items):
             y = top + i * gap
+            width = max(150, font.render(label, scale=scale).get_width() + 40)
+            text_height = 7 * scale
+            mouse.add((center_x - width // 2, y - (gap - text_height) // 2, width, gap),
+                      hover=lambda i=i: self.hover(i))
             if i == self.selected:
                 font.draw(ui, label, (center_x, y), pal.YELLOW, scale=scale, align="center")
                 if (tick // 15) % 2 == 0:
@@ -85,3 +99,38 @@ class Menu:
                               scale=scale)
             else:
                 font.draw(ui, label, (center_x, y), pal.WHITE, scale=scale, align="center")
+
+
+# ---------------------------------------------------------------------------
+# Bausteine für die Maus: Knöpfe und Einstellungszeilen
+def draw_button(ui, font, rect, label: str, keys=(pygame.K_RETURN,), action=None,
+                enabled: bool = True, scale: int = 1) -> pygame.Rect:
+    """Ein Knopf zum Anklicken. Ein Klick löst 'keys' aus (oder ruft 'action' auf)."""
+    from client.render import palette as pal
+    rect = pygame.Rect(rect)
+    hot = enabled and mouse.hovered(rect)
+    pygame.draw.rect(ui, pal.NIGHT if hot else pal.BLACK, rect)
+    pygame.draw.rect(ui, pal.YELLOW if hot else pal.SLATE if not enabled else pal.WHITE, rect, 1)
+    color = pal.SLATE if not enabled else pal.YELLOW if hot else pal.WHITE
+    font.draw(ui, label, (rect.centerx, rect.centery - 7 * scale // 2), color, scale=scale,
+              align="center")
+    if enabled:
+        mouse.add(rect, keys=keys, action=action)
+    return rect
+
+
+def draw_back_button(ui, font, label: str = "< ZURÜCK", pos=(8, 8)) -> pygame.Rect:
+    """Kleiner Knopf oben links; ein Klick wirkt wie ESC."""
+    width = font.render(label).get_width() + 14
+    return draw_button(ui, font, (pos[0], pos[1], width, 15), label, keys=(pygame.K_ESCAPE,))
+
+
+def option_row_spots(row: pygame.Rect, value: pygame.Rect | None, select) -> None:
+    """Zeile einer Einstellungsliste für die Maus:
+    darüberfahren = Zeile wählen, Klick = Enter, Klick links/rechts auf den Wert = A/D."""
+    mouse.add(row, keys=(pygame.K_RETURN,), hover=select)
+    if value is not None:
+        left = pygame.Rect(value.left, row.top, value.width // 2, row.height)
+        right = pygame.Rect(left.right, row.top, value.right - left.right, row.height)
+        mouse.add(left, keys=(pygame.K_LEFT,), hover=select)
+        mouse.add(right, keys=(pygame.K_RIGHT,), hover=select)

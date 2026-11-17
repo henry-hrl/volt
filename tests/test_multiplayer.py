@@ -12,7 +12,7 @@ import pytest
 
 from client.app import App
 from client.multiplayer import MultiplayerClient
-from client.scenes.online_scenes import (JoinCodeScene, LobbyScene, MultiplayerMenuScene,
+from client.scenes.online_scenes import (JoinScene, LobbyScene, MultiplayerMenuScene,
                                          OnlineFightScene, OnlineResultScene, ServerAddressScene)
 from server.multiplayer_server import Party, PartyManager, Player, serve
 from shared import config, netplay
@@ -278,6 +278,12 @@ def render(scene, ticks=3):
 
 def test_title_leads_to_multiplayer_menu(app):
     from client.scenes.menus import TitleScene
+    from client.scenes.online_scenes import NameScene
+    title = TitleScene(app)
+    key(title, pygame.K_DOWN)
+    key(title, pygame.K_RETURN)
+    assert isinstance(title.next_scene, NameScene) and title.next_scene.first   # erst der Name
+    app.settings.name_chosen = True
     title = TitleScene(app)
     key(title, pygame.K_DOWN)
     key(title, pygame.K_RETURN)
@@ -286,7 +292,7 @@ def test_title_leads_to_multiplayer_menu(app):
 
 
 def test_code_entry_accepts_only_four_digits(app):
-    scene = JoinCodeScene(app)
+    scene = JoinScene(app, client=FakeClient())
     for char in "4a8217":
         key(scene, pygame.K_UNKNOWN, unicode=char)
     assert scene.code == "4821"
@@ -330,8 +336,10 @@ def test_server_address_is_saved_only_after_a_successful_check(app):
     assert config.MULTIPLAYER_SERVER == "192.168.1.20:9000"
     assert json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))["multiplayer_server"] \
         == "192.168.1.20:9000"
-    assert isinstance(scene.next_scene, MultiplayerMenuScene)
+    from client.scenes.settings_scene import SettingsScene
+    assert isinstance(scene.next_scene, SettingsScene)            # zurück in die Einstellungen
     assert scene.next_scene.notice == "SERVER GEFUNDEN"
+    assert SettingsScene.ROWS[scene.next_scene.selected] == "server"
     render(scene.next_scene)
 
 
@@ -391,7 +399,7 @@ def test_paste_and_copy_in_the_address_field(app, fake_clipboard):
 
 
 def test_paste_code_and_copy_party_code(app, fake_clipboard):
-    join = JoinCodeScene(app)
+    join = JoinScene(app, client=FakeClient())
     fake_clipboard["text"] = "Code: 48 21 (komm rein)"
     ctrl(join, pygame.K_v)
     assert join.code == "4821"

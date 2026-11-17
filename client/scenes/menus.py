@@ -8,6 +8,7 @@ from client import audio
 from client.render import palette as pal
 from client.render.hud import UI_HEIGHT, UI_WIDTH, dim, panel
 from client.render.ring import FLOOR_Y
+from client import mouse
 from client.scenes.base import MENU_BACK, Menu, Scene
 from shared import config
 from shared.version import GAME_VERSION
@@ -45,8 +46,8 @@ class TitleScene(Scene):
         if choice == "fight":
             self.next_scene = DifficultyScene(self.app)
         elif choice == "multiplayer":
-            from client.scenes.online_scenes import MultiplayerMenuScene
-            self.next_scene = MultiplayerMenuScene(self.app)
+            from client.scenes.online_scenes import open_multiplayer
+            self.next_scene = open_multiplayer(self.app)
         elif choice == "stats":
             from client.scenes.stats_scene import StatsScene
             self.next_scene = StatsScene(self.app)
@@ -88,7 +89,7 @@ class TitleScene(Scene):
                   align="center")
         panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 116, 220, 124))
         self.menu.draw(ui, font, UI_WIDTH // 2, 126, self.tick)
-        font.draw(ui, "W/S: AUSWÄHLEN   ENTER: BESTÄTIGEN", (UI_WIDTH // 2, 250),
+        font.draw(ui, "W/S ODER MAUS: AUSWÄHLEN   ENTER/KLICK: BESTÄTIGEN", (UI_WIDTH // 2, 250),
                   pal.WHITE, align="center")
         update = self.update_available()
         if update:
@@ -97,7 +98,9 @@ class TitleScene(Scene):
             panel(ui, box, border=color)
             font.draw(ui, f"NEUE VERSION {update.get('version', '')} VERFÜGBAR!", (UI_WIDTH // 2, box.top + 6),
                       color, align="center")
-            font.draw(ui, "U: JETZT AKTUALISIEREN", (UI_WIDTH // 2, box.top + 18), pal.WHITE, align="center")
+            font.draw(ui, "U ODER KLICKEN: JETZT AKTUALISIEREN", (UI_WIDTH // 2, box.top + 18), pal.WHITE,
+                      align="center")
+            mouse.add(box, keys=(pygame.K_u,))
         font.draw(ui, f"INFORMATIK-PROJEKT 2026   VERSION {GAME_VERSION}", (UI_WIDTH // 2, UI_HEIGHT - 20),
                   pal.GREY, align="center")
 

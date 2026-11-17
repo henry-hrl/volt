@@ -115,6 +115,7 @@ class Party:
         self.rematch = [False, False]
         self.created = time.monotonic()
         self.counted = False     # wurde der aktuelle Kampf schon in der Statistik gezählt?
+        self.banned: set[str] = set()   # Namen, die der Ersteller entfernt hat
 
     @property
     def full(self) -> bool:
@@ -190,6 +191,7 @@ class Tournament:
         self.champion: Entrant | None = None
         self.created = time.monotonic()
         self.finished_at = 0.0
+        self.banned: set[str] = set()   # Namen, die der Ersteller entfernt hat
         self.add(host)
 
     # --------------------------------------------------------------- Teilnehmer
@@ -390,7 +392,7 @@ class PartyManager:
             "hello": self._hello, "create": self._create, "join": self._join, "list": self._list,
             "start_tournament": self._start_tournament, "press": self._press,
             "release": self._release, "release_all": self._release_all,
-            "rematch": self._rematch, "leave": self._leave,
+            "rematch": self._rematch, "leave": self._leave, "kick": self._kick,
         }.get(kind)
         if handler is None:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
@@ -448,6 +450,8 @@ class PartyManager:
             player.send({"type": "error", "message": "Turnier läuft schon"})
         elif tournament is not None and tournament.full:
             player.send({"type": "error", "message": "Turnier ist schon voll"})
+        elif clean_name(message.get("name", player.name)) in (party or tournament).banned:
+            player.send({"type": "error", "message": "Du wurdest aus dieser Party entfernt"})
         else:
             if player.room is not None:
                 self.disconnect(player)
@@ -519,6 +523,39 @@ class PartyManager:
 
     def _leave(self, player: Player, message: dict) -> None:
         self.disconnect(player)
+
+    def _kick(self, player: Player, message: dict) -> None:
+        """Der Ersteller entfernt jemanden: im Turnier vor dem Start, im Duell nach dem Kampf.
+        Der Name kommt auf eine Sperrliste, damit er nicht sofort wieder beitritt."""
+        room = player.room
+        if isinstance(room, Tournament):
+            if room.host is not player or room.state != "waiting":
+                return
+            name = message.get("name")
+            target = next((e.player for e in room.entrants
+                           if e.name == name and e.player not in (None, player)), None)
+            if target is None:
+                return
+            room.banned.add(target.name)
+            target.send({"type": "kicked"})
+            room.leave(target)                # Platz wird frei, alle bekommen den neuen Stand
+            log(f"Turnier {room.code}: {target.name} wurde entfernt")
+        elif isinstance(room, Party):
+            guest = room.players[1]
+            if room.players[0] is not player or guest is None:
+                return
+            if room.match is not None and not room.match.finished:
+                return                        # nicht mitten im Kampf
+            room.banned.add(guest.name)
+            guest.room = guest.match = None
+            guest.send({"type": "kicked"})
+            room.players[1] = None
+            room.match, player.match = None, None
+            room.rematch = [False, False]
+            room.created = time.monotonic()   # die Party wartet wieder auf einen Mitspieler
+            player.send({"type": "party", "code": room.code, "role": 0, "mode": "duel",
+                         "public": room.public})
+            log(f"Party {room.code}: {guest.name} wurde entfernt, warte auf neuen Mitspieler")
 
     def disconnect(self, player: Player) -> None:
         """Ein Spieler verlässt seine Party / sein Turnier (oder die Verbindung ist weg)."""

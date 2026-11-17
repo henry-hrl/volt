@@ -1,4 +1,4 @@
-"""Einstellungen: Lautstärke, DEBUG-Ansicht und Tastenbelegung.
+"""Einstellungen: Lautstärke, DEBUG-Ansicht, Tastenbelegung und Mehrspieler-Server.
 
 W/S (oder Pfeile) wählen eine Zeile, A/D ändern den Wert, Enter öffnet/bestätigt.
 Jede Änderung wird sofort angewendet und in einstellungen.json gespeichert.
@@ -11,7 +11,9 @@ import pygame
 from client import audio
 from client.render import palette as pal
 from client.render.hud import UI_HEIGHT, UI_WIDTH, dim, panel
-from client.scenes.base import MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Scene
+from client import mouse
+from client.scenes.base import (MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Scene, draw_back_button,
+                                option_row_spots)
 from client.settings import RESERVED_KEYS, key_label
 from shared import config
 
@@ -27,15 +29,17 @@ def _draw_background(scene: Scene, world: pygame.Surface) -> None:
 
 class SettingsScene(Scene):
     music = "menu"
-    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "reset", "back")
+    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "server", "reset", "back")
     LABELS = {"sound": "EFFEKTE", "music": "MUSIK", "debug_start": "DEBUG BEIM START",
-              "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG", "reset": "STANDARD",
-              "back": "ZURÜCK"}
+              "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG", "server": "SERVER",
+              "reset": "STANDARD", "back": "ZURÜCK"}
+    ROW_GAP = 26
 
-    def __init__(self, app, selected: int = 0):
+    def __init__(self, app, selected: int = 0, notice: str = ""):
         super().__init__(app)
         self.settings = app.settings
         self.selected = selected
+        self.notice = notice          # kurze Meldung, z. B. "Server gespeichert"
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -75,6 +79,9 @@ class SettingsScene(Scene):
             self._change(row, 1 if row == "debug_start" else 0)
         elif row == "keys":
             self.next_scene = KeybindScene(self.app)
+        elif row == "server":
+            from client.scenes.online_scenes import ServerAddressScene
+            self.next_scene = ServerAddressScene(self.app, back_to="settings")
         elif row == "reset":
             self.settings.reset()
             self._store()
@@ -92,9 +99,16 @@ class SettingsScene(Scene):
         from client.scenes.menus import TitleScene
         self.next_scene = TitleScene(self.app)
 
+    def _select(self, index: int) -> None:
+        if index != self.selected:
+            self.selected = index
+            audio.play("menu_move")
+
     # ----------------------------------------------------------- Zeichnen
     def value_text(self, row: str) -> str:
         s = self.settings
+        if row == "server":
+            return s.multiplayer_server
         values = {
             "sound": f"{s.sound_volume:.0%}",
             "music": f"{s.music_volume:.0%}",
@@ -110,16 +124,25 @@ class SettingsScene(Scene):
         font = self.app.font
         dim(ui, 150)
         font.draw(ui, "EINSTELLUNGEN", (UI_WIDTH // 2, 16), pal.YELLOW, scale=4, align="center")
-        box = pygame.Rect(110, 62, 420, 228)
+        draw_back_button(ui, font)
+        box = pygame.Rect(110, 58, 420, 230)
         panel(ui, box)
         for i, row in enumerate(self.ROWS):
-            y = box.top + 16 + i * 29
+            y = box.top + 14 + i * self.ROW_GAP
             color = pal.YELLOW if i == self.selected else pal.WHITE
             if i == self.selected and (self.tick // 15) % 2 == 0:
                 font.draw(ui, ">", (box.left + 12, y), pal.YELLOW, scale=2)
             font.draw(ui, self.LABELS[row], (box.left + 30, y), color, scale=2)
-            font.draw(ui, self.value_text(row), (box.right - 16, y), color, scale=2, align="right")
-        font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK",
+            value = self.value_text(row)
+            scale = 1 if row == "server" and len(value) > 20 else 2
+            value_rect = font.draw(ui, value, (box.right - 16, y + (3 if scale == 1 else 0)), color,
+                                   scale=scale, align="right")
+            option_row_spots(pygame.Rect(box.left + 6, y - 6, box.width - 12, self.ROW_GAP),
+                             value_rect if value.startswith("<") else None,
+                             lambda i=i: self._select(i))
+        if self.notice and self.tick < 6 * config.TICKS_PER_SECOND:
+            font.draw(ui, self.notice, (UI_WIDTH // 2, UI_HEIGHT - 40), pal.GREEN, align="center")
+        font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK   (ODER MIT DER MAUS)",
                   (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
         font.draw(ui, "WIRD AUTOMATISCH GESPEICHERT", (UI_WIDTH // 2, UI_HEIGHT - 14), pal.GREY,
                   align="center")
@@ -143,6 +166,15 @@ class KeybindScene(Scene):
     def captures_keys(self) -> bool:
         """Solange auf eine Taste gewartet wird, bekommt diese Szene ALLE Tasten (auch M)."""
         return self.waiting
+
+    @property
+    def mouse_enabled(self) -> bool:
+        return not self.waiting      # beim Warten auf die neue Taste zählt nur die Tastatur
+
+    def _select(self, index: int) -> None:
+        if index != self.selected:
+            self.selected = index
+            audio.play("menu_move")
 
     def update(self) -> None:
         super().update()
@@ -204,11 +236,15 @@ class KeybindScene(Scene):
         font = self.app.font
         dim(ui, 150)
         font.draw(ui, "STEUERUNG", (UI_WIDTH // 2, 12), pal.YELLOW, scale=4, align="center")
+        if not self.waiting:
+            draw_back_button(ui, font)
         box = pygame.Rect(90, 50, 460, 252)
         panel(ui, box)
         rows = self.controls + ["ZURÜCK"]
         for i, control in enumerate(rows):
             y = box.top + 10 + i * 20
+            if not self.waiting:
+                mouse.add((box.left + 6, y - 2, box.width - 12, 20), hover=lambda i=i: self._select(i))
             selected = i == self.selected
             color = pal.YELLOW if selected else pal.WHITE
             if selected and (self.tick // 15) % 2 == 0:
@@ -227,6 +263,6 @@ class KeybindScene(Scene):
         elif self.message_ticks:
             hint = self.message
         else:
-            hint = "W/S: WÄHLEN   ENTER: NEU BELEGEN   ESC: ZURÜCK"
+            hint = "W/S ODER MAUS: WÄHLEN   ENTER/KLICK: NEU BELEGEN   ESC: ZURÜCK"
         font.draw(ui, hint, (UI_WIDTH // 2, UI_HEIGHT - 22), pal.ORANGE if self.waiting else pal.WHITE,
                   align="center")

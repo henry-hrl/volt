@@ -99,16 +99,23 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
 1. **Server starten:** auf *einem* Rechner `start_multiplayer_server.bat` doppelklicken und das
    Fenster offen lassen. Es zeigt die Adressen an, unter denen der Server erreichbar ist
    (z. B. `192.168.1.20:8766`). Beim ersten Start fragt die Windows-Firewall nach – „Zulassen“.
-2. **Adresse eintragen:** beide Spieler wählen im Spiel **MEHRSPIELER → SERVER ÄNDERN** und tippen
+2. **Adresse eintragen:** beide Spieler wählen im Spiel **EINSTELLUNGEN → SERVER** und tippen
    die Adresse des Server-PCs ein – oder fügen sie mit **Strg+V** ein. Läuft der Server auf dem
    eigenen PC, passt `127.0.0.1:8766`. Mit **Enter** prüft das Spiel zuerst, ob unter der Adresse
    wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird sie gespeichert.
-3. **Name wählen:** unter **NAME ÄNDERN** (bis 10 Zeichen). Er steht im Kampf, im Turnierbaum und
-   bei öffentlichen Partys.
+3. **Name:** Beim ersten Öffnen von **MEHRSPIELER** fragt das Spiel nach deinem Namen (bis 10
+   Zeichen). Er bleibt gespeichert und lässt sich unter **NAME ÄNDERN** jederzeit ändern. Er steht
+   im Kampf, im Turnierbaum und bei öffentlichen Partys.
 4. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN**, stellt Art und Sichtbarkeit ein und
    bekommt einen **4-stelligen Code**.
-5. **Beitreten:** mit **MIT CODE BEITRETEN** (Code eintippen) oder – bei öffentlichen Partys – über
-   **ÖFFENTLICHE PARTYS** (Liste, auswählen, Enter).
+5. **Beitreten:** **PARTY BEITRETEN** zeigt beides auf einem Bildschirm: oben den Code eintippen
+   (oder mit Strg+V einfügen), unten die Liste der öffentlichen Partys – auswählen und Enter oder
+   einfach anklicken.
+
+**Spieler entfernen (kicken):** Im Turnier-Warteraum hat der Ersteller neben jedem Teilnehmer ein
+**X** zum Anklicken. Im Duell gibt es für den Ersteller nach dem Kampf **GEGNER ENTFERNEN** – die
+Party wartet dann mit demselben Code auf einen neuen Mitspieler. Wer entfernt wurde, sieht eine
+Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder beitreten.
 
 **Privat oder öffentlich:** Eine *private* Party findet man nur mit dem Code. Eine *öffentliche*
 steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis sie voll ist.
@@ -147,7 +154,7 @@ wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf l
    - **Start Command:** `python -m server.multiplayer_server`
    - **Health Check Path** (unter „Advanced“, optional): `/healthz`
 3. Nach dem Deploy zeigt Render die Adresse an, z. B. `https://mein-server.onrender.com`.
-   Im Spiel unter **MEHRSPIELER → SERVER ÄNDERN** nur `mein-server.onrender.com` eintragen –
+   Im Spiel unter **EINSTELLUNGEN → SERVER** nur `mein-server.onrender.com` eintragen –
    das Spiel verbindet sich dann automatisch verschlüsselt (wss, Port 443).
 
 Hinweise: Den Port gibt Render über die Umgebungsvariable `PORT` vor, der Server liest sie
@@ -185,6 +192,13 @@ WARTEN → LÄUFT (Runde für Runde) → BEENDET.
 | W/S + Enter | In Menüs auswählen und bestätigen |
 
 Die Tasten stehen zentral in `shared/config.py` (`CONTROLS`).
+
+**Maus:** Alle Menüs lassen sich auch mit der Maus bedienen – Eintrag anfahren wählt ihn aus,
+**Linksklick** bestätigt, **Rechtsklick** geht zurück (wie Esc), das **Mausrad** blättert. Bei
+Einstellungen ändert ein Klick auf die linke/rechte Hälfte des Werts ihn wie A/D. Oben links gibt
+es meist einen Knopf **< ZURÜCK**. Im laufenden Kampf ist die Maus aus (und unsichtbar), im
+Pausenmenü geht sie wieder. Technik: Klickbares meldet sich beim Zeichnen als „Klickfläche“ an,
+ein Klick löst dieselbe Taste aus wie die Tastatur (`client/mouse.py`).
 
 ## Regeln in Kürze
 
@@ -231,6 +245,7 @@ client/   das Spiel mit Fenster (pygame-ce)
   updater.py       Update-Prüfung, Download und Austausch der EXE
   userdata.py      EXE: Daten im Benutzerordner (%APPDATA%\KI im Ring) vorbereiten
   clipboard.py     Zwischenablage (Strg+C / Strg+V)
+  mouse.py         Maussteuerung: Klickflächen lösen dieselben Tasten aus wie die Tastatur
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
@@ -316,7 +331,9 @@ Ob die Ansicht beim Kampfstart an ist und wie groß sie ist (klein/mittel/groß)
 - **DEBUG-Größe:** klein, mittel oder groß.
 - **Steuerung:** zeigt alle Tasten. Zum Ändern: Zeile wählen, Enter, neue Taste drücken. Ist sie schon vergeben,
   tauschen die beiden Steuerungen ihre Tasten. F11 bleibt immer Vollbild.
-- **Standard:** alles zurück auf die Werte aus `shared/config.py`.
+- **Server:** Adresse des Mehrspieler-Servers (wird vor dem Speichern geprüft, siehe Mehrspieler).
+- **Standard:** Ton, DEBUG-Ansicht und Tasten zurück auf die Werte aus `shared/config.py`
+  (Name und Server bleiben).
 
 Alles wird sofort in `einstellungen.json` im Projektordner gespeichert (nicht im Git).
 

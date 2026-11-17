@@ -8,7 +8,7 @@ import pytest
 
 from client.app import App
 from client.multiplayer import MultiplayerClient, ServerCheck
-from client.scenes.online_scenes import (BrowseScene, CreatePartyScene, JoinCodeScene, LobbyScene,
+from client.scenes.online_scenes import (CreatePartyScene, JoinScene, LobbyScene,
                                          MultiplayerMenuScene, NameScene, OnlineFightScene,
                                          OnlineResultScene, ServerAddressScene, TournamentScene)
 from server.multiplayer_rooms import PartyManager, Player
@@ -80,13 +80,13 @@ def tournament_state(**changes) -> dict:
 
 
 # ------------------------------------------------------------------ Menü
-def test_menu_offers_all_multiplayer_options(app):
+def test_menu_offers_all_multiplayer_options(app, monkeypatch):
+    monkeypatch.setattr("client.scenes.online_scenes.MultiplayerClient", lambda *a: FakeClient())
     menu = MultiplayerMenuScene(app)
     labels = [label for label, _ in menu.menu.items]
-    assert labels == ["PARTY ERSTELLEN", "MIT CODE BEITRETEN", "ÖFFENTLICHE PARTYS", "NAME ÄNDERN",
-                      "SERVER ÄNDERN", "ZURÜCK"]
+    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "NAME ÄNDERN", "ZURÜCK"]
     render(menu)
-    targets = {0: CreatePartyScene, 1: JoinCodeScene, 3: NameScene, 4: ServerAddressScene}
+    targets = {0: CreatePartyScene, 1: JoinScene, 2: NameScene}
     for index, scene_class in targets.items():
         menu = MultiplayerMenuScene(app)
         menu.menu.selected = index
@@ -178,7 +178,7 @@ ROOMS = [{"code": "1111", "mode": "duel", "host": "HENRY", "players": 1, "size":
 
 def test_browse_lists_rooms_and_joins_the_selected_one(app):
     client = FakeClient()
-    scene = BrowseScene(app, client=client)
+    scene = JoinScene(app, client=client)
     assert client.sent == [{"type": "list"}]
     render(scene)                               # noch keine Antwort: "Lade Liste"
     client.inbox.append({"type": "list", "rooms": ROOMS})
@@ -193,11 +193,11 @@ def test_browse_lists_rooms_and_joins_the_selected_one(app):
 
 def test_browse_refreshes_and_keeps_the_selection(app):
     client = FakeClient()
-    scene = BrowseScene(app, client=client)
+    scene = JoinScene(app, client=client)
     client.inbox.append({"type": "list", "rooms": ROOMS})
     scene.update()
     key(scene, pygame.K_s)                      # 2222 ausgewählt
-    for _ in range(BrowseScene.REFRESH_TICKS):
+    for _ in range(JoinScene.REFRESH_TICKS):
         scene.update()
     assert client.sent.count({"type": "list"}) >= 2
     client.inbox.append({"type": "list", "rooms": [ROOMS[1]]})   # 1111 ist inzwischen voll
@@ -210,7 +210,7 @@ def test_browse_refreshes_and_keeps_the_selection(app):
 
 def test_browse_explains_an_outdated_server(app):
     client = FakeClient()
-    scene = BrowseScene(app, client=client)
+    scene = JoinScene(app, client=client)
     client.inbox.append({"type": "error", "message": "Unbekannte Nachricht"})
     render(scene)
     assert "ZU ALT" in scene.error

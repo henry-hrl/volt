@@ -20,7 +20,7 @@ import time
 
 import pygame
 
-from client import audio
+from client import audio, mouse
 from client.app import App
 from client.render import palette as pal
 from shared import config
@@ -116,6 +116,11 @@ def run(argv: list[str] | None = None) -> int:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            elif event.type in mouse.MOUSE_EVENTS:
+                # Maus -> dieselben Tastendrücke wie mit der Tastatur (siehe client/mouse.py)
+                if scene.mouse_enabled:
+                    for key_event in mouse.translate(event, scene, screen.get_size()):
+                        scene.handle_event(key_event)
             elif getattr(scene, "captures_keys", False):
                 scene.handle_event(event)   # z. B. Tastenbelegung: jede Taste geht an die Szene
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
@@ -142,6 +147,8 @@ def run(argv: list[str] | None = None) -> int:
 
         # Zeichnen: klein zeichnen, groß skalieren
         ui.fill((0, 0, 0, 0))
+        mouse.begin_frame(scene)           # die Szene meldet beim Zeichnen ihre Klickflächen an
+        pygame.mouse.set_visible(scene.mouse_enabled)
         scene.draw_world(world)
         scene.draw_ui(ui)
         compose(screen, world, ui, scene.world_offset())

@@ -67,7 +67,13 @@ class StatsScene(Scene):
         dim(ui, 190)
         font.draw(ui, "KI-STATISTIK", (UI_WIDTH // 2, 8), pal.YELLOW, scale=4, align="center")
         label = config.DIFFICULTIES[self.stufe]["label"].upper()
-        font.draw(ui, f"< STUFE: {label} >", (CHART_PANEL.centerx, 42), pal.WHITE, align="center")
+        stufe = font.draw(ui, f"< STUFE: {label} >", (CHART_PANEL.centerx, 42), pal.WHITE, align="center")
+        from client import mouse
+        from client.scenes.base import draw_back_button
+        half = stufe.width // 2 + 10
+        mouse.add((stufe.centerx - half, stufe.top - 4, half, stufe.height + 8), keys=(pygame.K_LEFT,))
+        mouse.add((stufe.centerx, stufe.top - 4, half, stufe.height + 8), keys=(pygame.K_RIGHT,))
+        draw_back_button(ui, font)
         panel(ui, CHART_PANEL, border=pal.SLATE)
         if self.log.empty:
             font.draw(ui, "NOCH KEIN TRAINING:", (WIN_CHART.left, 90), pal.WHITE, scale=2)

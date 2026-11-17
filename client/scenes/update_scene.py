@@ -77,3 +77,8 @@ class UpdateScene(Scene):
                       align="center")
             hint = "ENTER/ESC: ZURÜCK"
         font.draw(ui, hint, (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
+        from client.scenes.base import draw_back_button, draw_button
+        draw_back_button(ui, font)
+        if self.download.done and self.download.ok:
+            draw_button(ui, font, (UI_WIDTH // 2 - 90, box.bottom + 10, 180, 22), "JETZT NEU STARTEN",
+                        keys=(pygame.K_RETURN,))

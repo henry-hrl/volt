@@ -77,6 +77,11 @@ class FightScene(Scene):
         self.end_timer = 0
 
     @property
+    def mouse_enabled(self) -> bool:
+        """Im laufenden Kampf stört die Maus nur – im Pausenmenü (oder bei Meldungen) geht sie."""
+        return self.paused or bool(getattr(self, "notice", ""))
+
+    @property
     def names(self) -> tuple[str, str]:
         left = "BOT" if self.left_bot else config.PLAYER_NAME.upper()
         return left, config.AI_NAME.upper()

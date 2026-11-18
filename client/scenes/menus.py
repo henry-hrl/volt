@@ -42,8 +42,8 @@ class TitleScene(Scene):
         super().__init__(app)
         self.quit_armed = 0          # > 0: ESC wurde gerade einmal gedrückt
         self.menu = Menu([("GEGEN DIE KI", "fight"), ("MEHRSPIELER", "multiplayer"),
-                          ("KI-STATISTIK", "stats"), ("EINSTELLUNGEN", "settings"),
-                          ("BEENDEN", "quit")])
+                          ("TUTORIAL", "tutorial"), ("KI-STATISTIK", "stats"),
+                          ("EINSTELLUNGEN", "settings"), ("BEENDEN", "quit")])
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -54,6 +54,9 @@ class TitleScene(Scene):
         elif choice == "multiplayer":
             from client.scenes.online_scenes import open_multiplayer
             self.next_scene = open_multiplayer(self.app)
+        elif choice == "tutorial":
+            from client.scenes.tutorial_scene import TutorialScene
+            self.next_scene = TutorialScene(self.app)
         elif choice == "stats":
             from client.scenes.stats_scene import StatsScene
             self.next_scene = StatsScene(self.app)
@@ -104,18 +107,18 @@ class TitleScene(Scene):
         font.draw(ui, "KI IM RING", (UI_WIDTH // 2, 26 + bob), pal.YELLOW, scale=8, align="center")
         font.draw(ui, "EIN BOXSPIEL GEGEN EINE LERNENDE KI", (UI_WIDTH // 2, 96), pal.WHITE,
                   align="center")
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 116, 220, 124))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 126, self.tick)
-        font.draw(ui, "W/S ODER MAUS: AUSWÄHLEN   ENTER/KLICK: BESTÄTIGEN", (UI_WIDTH // 2, 250),
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 110, 112, 220, 146))
+        self.menu.draw(ui, font, UI_WIDTH // 2, 122, self.tick)
+        font.draw(ui, "W/S ODER MAUS: AUSWÄHLEN   ENTER/KLICK: BESTÄTIGEN", (UI_WIDTH // 2, 264),
                   pal.WHITE, align="center")
         if self.quit_armed:
-            box = pygame.Rect(UI_WIDTH // 2 - 150, 268, 300, 22)
+            box = pygame.Rect(UI_WIDTH // 2 - 150, 280, 300, 22)
             panel(ui, box, border=pal.ORANGE)
             font.draw(ui, "NOCHMAL ESC ZUM BEENDEN", (UI_WIDTH // 2, box.top + 8), pal.ORANGE, align="center")
         update = self.update_available()
         if update and not self.quit_armed:
             color = pal.YELLOW if (self.tick // 20) % 2 == 0 else pal.ORANGE
-            box = pygame.Rect(UI_WIDTH // 2 - 170, 268, 340, 32)
+            box = pygame.Rect(UI_WIDTH // 2 - 170, 280, 340, 32)
             panel(ui, box, border=color)
             font.draw(ui, f"NEUE VERSION {update.get('version', '')} VERFÜGBAR!", (UI_WIDTH // 2, box.top + 6),
                       color, align="center")

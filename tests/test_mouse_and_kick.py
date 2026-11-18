@@ -75,9 +75,9 @@ def test_menu_items_are_hovered_and_clicked(app):
     draw(title)
     items = [s for s in mouse.spots() if s.hover is not None]
     assert len(items) == len(title.menu.items)
-    mouse_event(title, pygame.MOUSEMOTION, window_pos(items[3]))        # über EINSTELLUNGEN
+    mouse_event(title, pygame.MOUSEMOTION, window_pos(items[4]))        # über EINSTELLUNGEN (5. Eintrag)
     assert title.menu.selected_key == "settings"
-    click(title, items[3])
+    click(title, items[4])
     assert isinstance(title.next_scene, SettingsScene)
 
 

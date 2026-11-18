@@ -43,7 +43,7 @@ automatisch im Spiel weiter – dann steht dort orange **„KI: OFFLINE“**.
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
-- `--scene title|fight|stats|settings|multiplayer` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
+- `--scene title|fight|stats|settings|multiplayer|tutorial` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
 - `--difficulty anfaenger|profi|champion` – Schwierigkeitsstufe beim Direktstart
 - `--offline` – KI-Server nicht benutzen
 - `--smoke` – Bot gegen KI, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
@@ -196,6 +196,20 @@ schicken nur Tastendrücke und bekommen 60-mal pro Sekunde den Spielzustand zur�
 dasselbe, und niemand kann schummeln. Auch das Turnier ist ein Automat:
 WARTEN → LÄUFT (Runde für Runde) → BEENDET.
 
+## Tutorial
+
+Beim **allerersten Start** beginnt das Spiel mit einem kurzen **Tutorial**: ein Übungskampf, in
+dem Volt nur Trainingspuppe ist. Schritt für Schritt kommen Bewegen, Jab, Haken, Uppercut (Volt
+duckt sich – der Uppercut trifft trotzdem), Ducken und Blocken (Volt schlägt Jabs), zum Schluss
+Ausdauer und Runden. Jeder Schritt hat eine kleine Aufgabe („Triff Volt 3-mal mit dem Jab“);
+geschafft → „GUT GEMACHT!“ → nächster Schritt. Niemand geht K.O., die Uhr steht still. Angezeigt
+werden die **eigenen** Tasten aus der Tastenbelegung.
+
+**ESC** (oder der Knopf **ÜBERSPRINGEN**) beendet das Tutorial jederzeit. Danach startet es nicht
+mehr von selbst; im Titelmenü kann man es unter **TUTORIAL** wiederholen. Wer schon vorher
+gespielt hat (vorhandene `einstellungen.json`), bekommt es nicht automatisch.
+Code: `client/scenes/tutorial_scene.py`, Direktstart: `start_game.bat --scene tutorial`.
+
 ## Steuerung
 
 | Taste | Aktion |
@@ -271,7 +285,7 @@ client/   das Spiel mit Fenster (pygame-ce)
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
-  scenes/          Bildschirme: Titel, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis
+  scenes/          Bildschirme: Titel, Tutorial, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)

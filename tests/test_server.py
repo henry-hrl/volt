@@ -185,5 +185,10 @@ def test_champion_training_is_adaptive_and_keeps_the_best(monkeypatch):
     rows = trainer.read_log("champion")
     assert len(rows) == 16 and rows[-1]["phase"] == "adaptiv"
     assert QAgent.load(model_path("champion")).episodes == 8      # bester Zwischenstand behalten
+    # Weitertrainieren: ist der Ausgangsstand besser als alles Neue, bleibt er
+    strengths = iter([0.95, 0.3, 0.2])
+    monkeypatch.setattr(trainer, "check_strength", lambda agent, reaction: next(strengths))
+    trainer.train("champion", 16, continue_training=True, eval_matches=1, plot=False)
+    assert QAgent.load(model_path("champion")).episodes == 8
     summaries = json.loads(trainer.summary_path().read_text(encoding="utf-8"))
     assert "champion" in summaries

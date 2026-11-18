@@ -232,6 +232,10 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
         if mode == "w":
             writer.writerow(CSV_FIELDS)
         best: tuple[float, dict] | None = None      # (Stärke, Modell) des besten Zwischenstands
+        if plan.get("keep_best") and continue_training:
+            # Beim Weitertrainieren zählt auch der Ausgangsstand: Training darf nie verschlechtern
+            best = (check_strength(agent, trainer.reaction_ticks), agent.to_dict())
+            print(f"  Ausgangsstand: Stärke {best[0]:.0%}", flush=True)
         for phase in phases:
             print(f"--- {stufe}: Phase '{phase.name}', {phase.episodes} Kämpfe ---", flush=True)
             for _ in range(phase.episodes):

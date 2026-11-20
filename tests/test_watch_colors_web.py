@@ -323,3 +323,39 @@ def test_only_one_back_button(app, scene_class):
     labels = [label for label, _ in getattr(scene, "menu", None).items] if hasattr(scene, "menu") else []
     assert "ZURÜCK" not in labels
     assert "back" not in getattr(scene, "ROWS", ())
+
+
+# ------------------------------------------------------------------ Webseite: Grafiken
+def test_timeline_outcomes_and_leaders_for_the_charts():
+    manager = PartyManager(seed=11)
+    manager.sample(now=0.0)
+    manager.sample(now=10.0)                             # zu früh: kein neuer Punkt
+    manager.sample(now=31.0)
+    assert len(manager.timeline) == 2 and set(manager.timeline[0]) == {"time", "players", "fights"}
+    for winner, reason in ((0, "KO"), (0, "PUNKTE"), (1, "KO")):
+        host, guest = FakePlayer("HENRY"), FakePlayer("MAX")
+        manager.handle(host, {"type": "create", "name": "HENRY"})
+        manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "MAX"})
+        party = manager.parties[host.last("party")["code"]]
+        party.engine._finish(winner, reason, [])
+        manager.tick_all()
+        manager.disconnect(host)
+    stats = manager.live_stats()
+    assert stats["outcomes"] == {"KO": 2, "PUNKTE": 1, "AUFGABE": 0}
+    assert [(l["name"], l["wins"], l["fights"]) for l in stats["leaders"]] == [("HENRY", 2, 3), ("MAX", 1, 3)]
+    assert stats["timeline"] == manager.timeline
+
+
+def test_favicon_is_the_game_icon():
+    svg = render_page()
+    assert '<link rel="icon" type="image/svg+xml" href="/favicon.svg">' in svg
+    from server.website import favicon_svg
+    icon = favicon_svg()
+    assert icon.startswith("<svg") and palette.RED and "#d63840" in icon
+
+
+def test_page_has_crowd_scoreboard_and_charts():
+    page = render_page()
+    for text in ('id="crowd"', "buildCrowd", 'id="activity"', "spark(", "rankedBars", "duelStats",
+                 'id="outcomes"', 'id="leaders"', 'id="uptime"', 'id="download-link"'):
+        assert text in page

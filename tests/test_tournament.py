@@ -257,6 +257,8 @@ def test_web_routes_of_the_real_server(server_address):  # noqa: F811
     assert content_type == "application/json" and stats["game"] == netplay.GAME_ID
     assert stats["players_online"] == 0 and stats["public_rooms"] == []
     assert get("/healthz")[2] == "OK\n"
+    status, content_type, body = get("/favicon.svg")
+    assert content_type == "image/svg+xml" and body.startswith("<svg")
     with pytest.raises(urllib.error.HTTPError) as error:
         get("/gibts-nicht")
     assert error.value.code == 404

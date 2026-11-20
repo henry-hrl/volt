@@ -96,6 +96,7 @@ def answer_web_request(connection, request, manager: PartyManager):
         /api/version  welche Spielversion es zum Herunterladen gibt (fragt das Spiel ab)
         /download     die Spiel-EXE (siehe server/downloads.py)
         /healthz      kurzes "OK" für die Erreichbarkeits-Prüfung
+        /favicon.svg  das Symbol des Spiels (roter Boxhandschuh) für den Browser-Tab
     """
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
@@ -110,6 +111,8 @@ def answer_web_request(connection, request, manager: PartyManager):
         body, content_type = "OK\n", "text/plain"
     elif path in ("/", "/index.html"):
         body, content_type = website.render_page(), "text/html"
+    elif path in ("/favicon.svg", "/favicon.ico"):
+        body, content_type = website.favicon_svg(), "image/svg+xml"
     else:
         return connection.respond(http.HTTPStatus.NOT_FOUND, "Diese Seite gibt es nicht.\n")
     response = connection.respond(http.HTTPStatus.OK, body)

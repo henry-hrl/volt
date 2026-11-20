@@ -120,7 +120,7 @@ def test_server_routes_for_version_and_download(server_address):  # noqa: F811
     assert status == 200 and body == content
     assert 'filename="KI-im-Ring.exe"' in headers["Content-Disposition"]
     assert headers["X-Game-Version"] == "9.9.9"
-    assert "Spiel herunterladen" in get(server_address, "/")[2].decode("utf-8")
+    assert "Spiel laden" in get(server_address, "/")[2].decode("utf-8")           # kleiner Knopf oben rechts
 
 
 # ------------------------------------------------------------- Update im Spiel

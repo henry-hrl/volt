@@ -175,20 +175,29 @@ Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt all
 
 **Die Webseite des Servers:** Öffnet man die Adresse des Servers im Browser (lokal
 `http://127.0.0.1:8766/`, bei Render `https://mein-server.onrender.com`), sieht man eine Seite im
-Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift – mit **Live-Statistik**:
+Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift, im Hintergrund das **Publikum**
+der Halle (Pixel-Köpfe, Scheinwerfer, Blitzlichter; je mehr Kämpfe laufen, desto unruhiger). Im
+Browser-Tab steht das Spiel-Symbol (roter Boxhandschuh) als Favicon. Alles steht in Boxen:
 
+- **Kopfzeile:** Titel, Server-Status, Laufzeit („Online seit …“) und ein kleiner Knopf
+  **Spiel laden** mit Version und Größe.
+- **Jetzt gerade:** Anzeigetafel mit Spieler online, laufenden Kämpfen, Duell-Partys und
+  Turnieren (mit Mini-Verläufen) und darunter **Spieler online in der letzten Stunde** als Linie –
+  mit der Maus darauf zeigt sie Uhrzeit, Spieler und laufende Kämpfe.
 - **Live-Kämpfe:** jedes laufende Duell und jeder Turnierkampf mit Namen in Spielerfarbe,
   Lebens- und Ausdauerbalken, Runde, Rundenuhr, Treffern und Zahl der Zuschauer im Spiel.
-- **Turniere:** der Turnierbaum laufender Turniere (wer weiter ist, wer läuft, Ergebnisse).
-- **Verlauf:** die letzten 40 Kämpfe (Zeit, Art, wer gegen wen, Sieger, K.O./Punkte/Aufgabe,
-  Dauer). Ein Klick auf einen Kampf klappt die Statistik beider Boxer auf (Treffer, Schläge,
-  Trefferquote, Schaden, Konter, Geblockt, Ausgewichen, Leben am Ende). Darunter die
-  **beendeten Turniere** mit Sieger und komplettem Turnierbaum.
-- Dazu Spieler online, öffentliche Partys, Kämpfe, K.-o.-Quote, Rekord und Laufzeit.
+- **Turniere:** der Turnierbaum laufender Turniere.
+- **Öffentliche Partys** und **So spielst du mit**.
+- **Verlauf:** Kennzahlen seit dem Start (Kämpfe, K.-o.-Quote, Turniere, Rekord), **So enden die
+  Kämpfe** (K.O. / Punkte / Aufgabe) und **Meiste Siege** als sortierte Balken, die letzten
+  40 Kämpfe – ein Klick klappt die **Gegenüberstellung** beider Boxer auf (Balken von der Mitte
+  nach außen in den Spielerfarben: Treffer, Schläge, Quote, Schaden, Konter, Geblockt,
+  Ausgewichen, Leben am Ende) – und die **beendeten Turniere** mit Turnierbaum.
 
-Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es als JSON). Der Verlauf liegt nur im
-Speicher: Startet der Server neu (bei Render z. B. nach einem Deploy), beginnt er leer.
-Code: `server/website.py`.
+Die Grafiken sind einfarbig (gelb), die Spielerfarben kennzeichnen nur Spieler und stehen immer
+neben dem Namen. Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es als JSON).
+Verlauf und Zeitreihe liegen nur im Speicher: Startet der Server neu (bei Render z. B. nach einem
+Deploy), beginnen sie leer. Code: `server/website.py`.
 
 **Wie es technisch funktioniert** (`server/multiplayer_rooms.py`, `shared/netplay.py`): Der Server
 rechnet jeden Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele

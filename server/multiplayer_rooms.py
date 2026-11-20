@@ -29,6 +29,9 @@ from shared.player_input import PlayerInput
 
 ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}
 HISTORY_SIZE = 40          # so viele vergangene Kämpfe zeigt die Webseite im Verlauf
+TIMELINE_EVERY = 30        # Sekunden zwischen zwei Messpunkten für die Aktivitäts-Grafik
+TIMELINE_SIZE = 120        # 120 Punkte x 30 s = die letzte Stunde
+LEADERS = 5                # so viele Namen zeigt die Siegerliste
 TOURNAMENT_HISTORY_SIZE = 10
 
 
@@ -441,6 +444,10 @@ class PartyManager:
         self.stats = {"matches_played": 0, "knockouts": 0, "tournaments_finished": 0,
                       "peak_players": 0}
         self.history: list[dict] = []              # vergangene Kämpfe, neueste zuerst
+        self.timeline: list[dict] = []             # Messpunkte für die Aktivitäts-Grafik
+        self.next_sample = 0.0
+        self.outcomes = {"KO": 0, "PUNKTE": 0, "AUFGABE": 0}   # wie Kämpfe enden (seit Start)
+        self.wins: dict[str, list] = {}            # Name -> [Siege, Kämpfe, Farbe]
         self.tournament_history: list[dict] = []   # beendete Turniere (Turnierbaum), neueste zuerst
 
     # ------------------------------------------------------------ Verbindungen
@@ -455,8 +462,34 @@ class PartyManager:
         self.remember(match)
 
     def remember(self, match: Match) -> None:
-        """Kampf in den Verlauf der Webseite schreiben."""
-        self.history = ([match.summary()] + self.history)[:HISTORY_SIZE]
+        """Kampf in den Verlauf der Webseite schreiben (und für die Grafiken mitzählen)."""
+        summary = match.summary()
+        self.history = ([summary] + self.history)[:HISTORY_SIZE]
+        reason = "KO" if summary["reason"] in ("KO", "DOPPEL-KO") else summary["reason"]
+        if reason in self.outcomes:
+            self.outcomes[reason] += 1
+        for index, (name, color) in enumerate(zip(summary["names"], summary["colors"])):
+            record = self.wins.setdefault(name, [0, 0, color])
+            record[1] += 1
+            record[2] = color
+            if summary["winner"] == index:
+                record[0] += 1
+
+    def leaders(self) -> list[dict]:
+        """Die Spieler mit den meisten Siegen seit dem Start des Servers."""
+        ranked = sorted(self.wins.items(), key=lambda item: (-item[1][0], item[1][1], item[0]))
+        return [{"name": name, "wins": wins, "fights": fights, "color": color}
+                for name, (wins, fights, color) in ranked if wins > 0][:LEADERS]
+
+    def sample(self, now: float | None = None) -> None:
+        """Alle 30 Sekunden ein Messpunkt: Spieler online und laufende Kämpfe."""
+        now = time.monotonic() if now is None else now
+        if now < self.next_sample:
+            return
+        self.next_sample = now + TIMELINE_EVERY
+        self.timeline = (self.timeline + [{
+            "time": datetime.datetime.now().strftime("%H:%M"),
+            "players": len(self.connected), "fights": len(self.live_matches())}])[-TIMELINE_SIZE:]
 
     def remember_tournament(self, tournament: "Tournament") -> None:
         view = tournament.snapshot()
@@ -691,6 +724,7 @@ class PartyManager:
     # ------------------------------------------------------------------ Takt
     def tick_all(self) -> None:
         now = time.monotonic()
+        self.sample(now)
         for party in list(self.parties.values()):
             if party.full:
                 party.tick(self)
@@ -734,6 +768,9 @@ class PartyManager:
             "live_tournaments": [self._tournament_view(t) for t in tournaments if t.state != "waiting"],
             "history": self.history,
             "tournament_history": self.tournament_history,
+            "timeline": self.timeline,
+            "outcomes": self.outcomes,
+            "leaders": self.leaders(),
         }
 
     def live_matches(self) -> list[dict]:

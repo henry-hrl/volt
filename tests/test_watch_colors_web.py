@@ -293,8 +293,11 @@ def test_tournament_views_for_the_website():
 
 def test_page_has_live_and_history_sections():
     page = render_page()
-    for text in ("Live-Kämpfe", "Verlauf", "Beendete Turniere", "showLive", "showHistory", "Einstellungen - Server"):
+    for text in ("Live-Kämpfe", "Verlauf", "Beendete Turniere", "showLive", "showHistory"):
         assert text in page
+    for text in ("So spielst du mit", "Maus drauf", "Aktualisiert jede Sekunde", "Rot: Leben"):
+        assert text not in page                         # übersichtlich: keine Anleitung, keine Erklärtexte
+    assert 'bar(b, 1, "right-bar")' in page             # rechter Boxer in seiner eigenen Farbe
 
 
 # ------------------------------------------------------------------ Menüs

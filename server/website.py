@@ -73,7 +73,8 @@ PAGE = r"""<!doctype html>
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
                 margin-bottom: 14px; }
   .muted { color: var(--grey); }
-  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+  .grid-2 > * { min-width: 0; }
 
   /* Kopfzeile */
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -107,7 +108,7 @@ PAGE = r"""<!doctype html>
              padding: 6px 8px; display: none; }
 
   /* Live-Kämpfe */
-  .live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
   .live-card { border: 2px solid var(--slate); padding: 12px; background: var(--black); }
   .live-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .fighter { display: grid; grid-template-columns: 12px 1fr; gap: 4px 10px; align-items: center; margin-top: 12px; }
@@ -155,13 +156,20 @@ PAGE = r"""<!doctype html>
   .history tr.details td { padding: 10px 0 18px; border-bottom: 2px solid var(--slate); white-space: normal; }
   .vs { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   /* Gegenüberstellung: links Boxer A (Balken wächst nach links), rechts Boxer B */
-  .duel-stats { display: grid; grid-template-columns: auto 1fr 190px 1fr auto; gap: 7px 10px; align-items: center; max-width: 720px; }
-  .duel-stats .label { text-align: center; justify-content: center; display: flex; }
-  .duel-stats .left-bar { height: 10px; justify-self: end; }
-  .duel-stats .right-bar { height: 10px; justify-self: start; }
-  .duel-stats .num { min-width: 34px; display: flex; }
-  .duel-stats .num.r { justify-content: flex-end; }
-  .how { line-height: 2; }
+  .duel-stats { display: flex; flex-direction: column; gap: 7px; max-width: 760px; }
+  .stat-row { display: grid; grid-template-columns: 48px 1fr 190px 1fr 48px; gap: 10px; align-items: center;
+              grid-template-areas: "a barA label barB b"; }
+  .stat-row .label { grid-area: label; justify-content: center; display: flex; }
+  .stat-row .num { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .stat-row .num.a { grid-area: a; justify-content: flex-end; }
+  .stat-row .num.b { grid-area: b; }
+  .stat-row .left-bar { grid-area: barA; height: 10px; justify-self: end; }
+  .stat-row .right-bar { grid-area: barB; height: 10px; justify-self: start; }
+  .stat-row.names { grid-template-areas: "a a label b b"; }
+  @media (max-width: 600px) {
+    .stat-row { grid-template-columns: 40px 1fr 1fr 40px; grid-template-areas: "label label label label" "a barA barB b"; gap: 4px 8px; }
+    .stat-row.names { grid-template-areas: "a a b b"; }
+  }
   footer { text-align: center; color: var(--slate); padding-top: 4px; }
   @media (prefers-reduced-motion: reduce) { .lamp { animation: none; } .bar > i, .track > i { transition: none; } }
 </style>
@@ -190,8 +198,7 @@ PAGE = r"""<!doctype html>
 </header>
 
 <section class="panel" aria-labelledby="board-title">
-  <div class="panel-head"><span class="px" data-scale="3" data-color="yellow" id="board-title">Jetzt gerade</span>
-    <span class="px" data-scale="2" data-color="grey">Aktualisiert jede Sekunde</span></div>
+  <div class="panel-head"><span class="px" data-scale="3" data-color="yellow" id="board-title">Jetzt gerade</span></div>
   <div class="tiles">
     <div class="stat"><span class="px" data-scale="2" data-color="grey">Spieler online</span>
       <div class="value"><span class="px" data-scale="7" id="players_online">-</span></div>
@@ -207,18 +214,16 @@ PAGE = r"""<!doctype html>
       <span class="px" data-scale="2" data-color="grey" id="tournaments-sub">-</span></div>
   </div>
   <div class="chart-wrap">
-    <div class="panel-head"><span class="px" data-scale="2" data-color="white">Spieler online - letzte Stunde</span>
-      <span class="px" data-scale="2" data-color="grey">Maus drauf: genaue Werte</span></div>
+    <div class="panel-head"><span class="px" data-scale="2" data-color="white">Spieler online - letzte Stunde</span></div>
     <div class="chart" id="activity"></div>
-    <div class="empty" id="activity-empty" hidden><span class="px" data-scale="2">Sammle Daten - alle 30 Sekunden kommt ein Messpunkt dazu.</span></div>
+    <div class="empty" id="activity-empty" hidden><span class="px" data-scale="2">Noch keine Daten.</span></div>
   </div>
 </section>
 
 <section class="panel">
-  <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Live-Kämpfe</span>
-    <span class="px" data-scale="2" data-color="grey">Rot: Leben - Gelb: Ausdauer</span></div>
+  <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Live-Kämpfe</span></div>
   <div class="live-grid" id="live"></div>
-  <div class="empty" id="live-empty"><span class="px" data-scale="2">Gerade läuft kein Kampf. Sobald ein Duell oder Turnier beginnt, siehst du es hier live.</span></div>
+  <div class="empty" id="live-empty"><span class="px" data-scale="2">Gerade läuft kein Kampf.</span></div>
 </section>
 
 <section class="panel" id="tournaments-area" hidden>
@@ -226,8 +231,7 @@ PAGE = r"""<!doctype html>
   <div id="tournaments-live"></div>
 </section>
 
-<div class="grid-2">
-  <section class="panel quiet">
+<section class="panel quiet">
     <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Öffentliche Partys</span></div>
     <div class="scroll"><table id="rooms" hidden>
       <thead><tr>
@@ -238,16 +242,8 @@ PAGE = r"""<!doctype html>
       </tr></thead>
       <tbody id="rooms-body"></tbody>
     </table></div>
-    <div class="empty" id="rooms-empty"><span class="px" data-scale="2">Gerade wartet keine öffentliche Party. Erstelle eine im Spiel!</span></div>
-  </section>
-  <section class="panel quiet how">
-    <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">So spielst du mit</span></div>
-    <div><span class="px" data-scale="2">1. Spiel laden (oben rechts) und starten</span></div>
-    <div><span class="px" data-scale="2">2. Im Spiel: Einstellungen - Server</span></div>
-    <div><span class="px" data-scale="2" data-color="white" id="address">3. Adresse eintragen</span></div>
-    <div><span class="px" data-scale="2">4. Mehrspieler - Party erstellen oder beitreten</span></div>
-  </section>
-</div>
+    <div class="empty" id="rooms-empty"><span class="px" data-scale="2">Gerade wartet keine öffentliche Party.</span></div>
+</section>
 
 <section class="panel">
   <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Verlauf</span>
@@ -258,13 +254,11 @@ PAGE = r"""<!doctype html>
       <div class="ranked" id="outcomes"></div>
     </div>
     <div>
-      <div class="panel-head"><span class="px" data-scale="2" data-color="white">Meiste Siege</span>
-        <span class="px" data-scale="2" data-color="grey">seit dem Serverstart</span></div>
+      <div class="panel-head"><span class="px" data-scale="2" data-color="white">Meiste Siege</span></div>
       <div class="ranked" id="leaders"></div>
     </div>
   </div>
-  <div class="panel-head" style="margin-top:22px"><span class="px" data-scale="2" data-color="white">Letzte Kämpfe</span>
-    <span class="px" data-scale="2" data-color="grey" id="history-hint" hidden>Anklicken: Statistik der beiden Boxer</span></div>
+  <div class="panel-head" style="margin-top:22px"><span class="px" data-scale="2" data-color="white">Letzte Kämpfe</span></div>
   <div class="scroll"><table class="history" id="history" hidden>
     <thead><tr>
       <th><span class="px" data-scale="2">Zeit</span></th>
@@ -276,7 +270,7 @@ PAGE = r"""<!doctype html>
     </tr></thead>
     <tbody id="history-body"></tbody>
   </table></div>
-  <div class="empty" id="history-empty"><span class="px" data-scale="2">Noch keine Kämpfe seit dem Start des Servers.</span></div>
+  <div class="empty" id="history-empty"><span class="px" data-scale="2">Noch keine Kämpfe.</span></div>
 </section>
 
 <section class="panel quiet" id="tournament-history-area" hidden>
@@ -672,9 +666,11 @@ let lastHistory = "";
 // Gegenüberstellung: Balken von der Mitte nach außen, jeweils in der Spielerfarbe des Boxers.
 function duelStats(entry) {
   const grid = el("div", "duel-stats");
-  const head = (index, align) => { const d = el("div", "num" + (align ? " r" : "")); d.style.gap = "6px"; d.style.alignItems = "center"; d.append(swatch(entry.colors[index]), px(entry.names[index], 2, "white")); return d; };
-  const spacer = () => el("div");
-  grid.append(head(0, true), spacer(), spacer(), spacer(), head(1, false));
+  const head = el("div", "stat-row names");
+  const nameA = el("div", "num a"); nameA.append(swatch(entry.colors[0]), px(entry.names[0], 2, "white"));
+  const nameB = el("div", "num b"); nameB.append(swatch(entry.colors[1]), px(entry.names[1], 2, "white"));
+  head.append(nameA, nameB);
+  grid.append(head);
   const rows = [["Treffer", "landed"], ["Schläge", "thrown"], ["Trefferquote", "accuracy", "%"],
                 ["Schaden", "damage"], ["Konter", "counters"], ["Geblockt", "blocks"],
                 ["Ausgewichen", "dodges"], ["Leben am Ende", "hp"]];
@@ -686,10 +682,13 @@ function duelStats(entry) {
       d.style.borderRadius = index === 0 ? "4px 0 0 4px" : "0 4px 4px 0";
       return d;
     };
-    const left = el("div", "num r"); left.append(px(a + (unit || ""), 2, "white"));
-    const right = el("div", "num"); right.append(px(b + (unit || ""), 2, "white"));
+    const left = el("div", "num a"); left.append(px(a + (unit || ""), 2, "white"));
+    const right = el("div", "num b"); right.append(px(b + (unit || ""), 2, "white"));
     const name = el("div", "label"); name.append(px(label, 2, "grey"));
-    grid.append(left, bar(a, 0, "left-bar"), name, bar(b, 2, "right-bar"), right);
+    const row = el("div", "stat-row");
+    row.append(left, bar(a, 0, "left-bar"), name, bar(b, 1, "right-bar"), right);   // 1 = rechter Boxer
+    hoverTip(row, () => [[label, "yellow"], [entry.names[0] + ": " + a + (unit || "")], [entry.names[1] + ": " + b + (unit || "")]]);
+    grid.append(row);
   });
   return grid;
 }
@@ -724,7 +723,6 @@ function showHistory(history) {
   document.getElementById("history-body").replaceChildren(...rows);
   document.getElementById("history").hidden = history.length === 0;
   document.getElementById("history-empty").hidden = history.length > 0;
-  document.getElementById("history-hint").hidden = history.length === 0;
 }
 
 function showChips(stats) {
@@ -794,7 +792,6 @@ async function loadDownload() {
 }
 
 document.querySelectorAll(".px").forEach(element => setText(element, element.textContent));
-setText(document.getElementById("address"), "3. Adresse eintragen: " + location.host);
 refresh();
 loadDownload();
 setInterval(refresh, 1000);

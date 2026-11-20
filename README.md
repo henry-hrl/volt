@@ -187,7 +187,7 @@ Browser-Tab steht das Spiel-Symbol (roter Boxhandschuh) als Favicon. Alles steht
 - **Live-Kämpfe:** jedes laufende Duell und jeder Turnierkampf mit Namen in Spielerfarbe,
   Lebens- und Ausdauerbalken, Runde, Rundenuhr, Treffern und Zahl der Zuschauer im Spiel.
 - **Turniere:** der Turnierbaum laufender Turniere.
-- **Öffentliche Partys** und **So spielst du mit**.
+- **Öffentliche Partys**.
 - **Verlauf:** Kennzahlen seit dem Start (Kämpfe, K.-o.-Quote, Turniere, Rekord), **So enden die
   Kämpfe** (K.O. / Punkte / Aufgabe) und **Meiste Siege** als sortierte Balken, die letzten
   40 Kämpfe – ein Klick klappt die **Gegenüberstellung** beider Boxer auf (Balken von der Mitte

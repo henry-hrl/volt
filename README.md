@@ -317,6 +317,7 @@ server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Training mit Curriculum (adaptiv / Self-Play), bester Stand, CSV und Lernkurve
   live_training.py Champion lernt auf dem Mehrspieler-Server aus echten Kämpfen (eigener Prozess)
+  champion_store.py  Speicher für den Champion: MySQL-Datenbank oder Dateien
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
@@ -430,10 +431,31 @@ guten Stand (`server/live_training.py`).
 - **Die EXE** holt sich beim Start den neuesten veröffentlichten Champion (`/api/champion`).
 - **Die Webseite** zeigt unter „Champion lernt mit“ Version, Zahl der gelernten Kämpfe (nach
   Duellen, Turnieren und Kämpfen gegen die KI) und die Stärke.
-- **Gespeichert** wird in `live_daten/` (nicht im Git, ein neues Deploy überschreibt es nicht;
-  anderer Ordner: Umgebungsvariable `KI_DATEN`). Wird ein neu trainierter Champion ins Repository
-  gepusht, beginnt der Server mit diesem.
+- **Gespeichert** wird in der **Champion-Datenbank** (MySQL), wenn Zugangsdaten eingetragen sind –
+  sonst in `live_daten/` (nicht im Git; anderer Ordner: Umgebungsvariable `KI_DATEN`).
 - **Ins Projekt holen** (zum Committen): `python -m tools.pull_champion`.
+
+**Champion-Datenbank (dauerhaft, gemeinsam für Server und lokales Training):**
+
+Mit einer MySQL-Datenbank arbeiten der Server und dein PC mit **demselben** Champion: Das Spielen
+trainiert ihn auf dem Server, und `train.bat` trainiert ihn lokal weiter. In der Datenbank liegen
+alle veröffentlichten Versionen (mit Stärke und Quelle: repository / server / lokal), der Stand des
+Trainings und die Kämpfe, die noch gelernt werden müssen (`server/champion_store.py`).
+
+- **Zugangsdaten nie ins Git!** Format: `mysql://BENUTZER:PASSWORT@HOST:3306/DATENBANK`
+  (ein `jdbc:` davor ist erlaubt; Sonderzeichen im Passwort URL-kodiert, z. B. `^` = `%5E`).
+  - **Auf dem Server (fps.ms):** im Panel die Umgebungsvariable **`CHAMPION_DB`** mit dieser
+    Adresse anlegen und den Server neu starten. In der Konsole steht dann
+    „Champion-Training: an (Datenbank mysql://…:***@…)“.
+  - **Lokal:** die Adresse in die Datei **`champion_db.txt`** im Projektordner schreiben (steht in
+    `.gitignore`).
+- **Lokal trainieren:** `train.bat` → Champion → **Weitertrainieren** holt den aktuellen Champion
+  aus der Datenbank, trainiert und legt das Ergebnis dort ab – **nur wenn es nicht schlechter ist**
+  (gleiche Prüfung wie auf dem Server). Auch „Neu anfangen“ legt das Ergebnis nur ab, wenn es
+  besser ist. Der Server übernimmt eine neuere Version beim nächsten Durchgang von selbst.
+- `python -m tools.push_champion` legt den lokalen Champion direkt in die Datenbank (wenn er nicht
+  schlechter ist), `python -m tools.push_champion --info` zeigt den Stand dort.
+- Ist die Datenbank leer, startet der Server mit dem Champion aus dem Repository als Version 1.
 - Ausschalten: Server mit `--ohne-training` starten.
 
 ## Training (`train.bat`)

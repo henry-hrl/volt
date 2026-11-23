@@ -1,3 +1,5 @@
 # Nur für den Mehrspieler-Server bei einem Hoster (z. B. Render).
 # Der Server braucht kein pygame, numpy oder matplotlib - so geht die Installation dort schnell.
 websockets>=14.0
+# Champion-Datenbank (MySQL), wenn CHAMPION_DB gesetzt ist
+PyMySQL>=1.1

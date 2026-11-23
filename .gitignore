@@ -20,6 +20,8 @@ server/models/champion_server.json
 
 # Champion-Training auf dem Mehrspieler-Server (gelernter Stand, wartende Kämpfe)
 live_daten/
+# Zugangsdaten der Champion-Datenbank – NIEMALS committen!
+champion_db.txt
 
 # Persönliche Einstellungen (Lautstärke, Tasten)
 einstellungen.json

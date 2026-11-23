@@ -39,6 +39,10 @@ def isolated_model_files(tmp_path, monkeypatch):
     from shared import config
     monkeypatch.setattr(config, "MODEL_DIR", tmp_path / "models")
     monkeypatch.setenv("KI_DATEN", str(tmp_path / "live_daten"))   # Champion-Training nie im Projekt
+    # Tests benutzen NIE die echte Champion-Datenbank
+    from server import champion_store
+    monkeypatch.delenv("CHAMPION_DB", raising=False)
+    monkeypatch.setattr(champion_store, "DB_FILE", tmp_path / "champion_db.txt")
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "models" / "profiles")
     monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(config, "DOWNLOAD_DIR", tmp_path / "downloads")

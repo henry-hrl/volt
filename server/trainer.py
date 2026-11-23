@@ -210,7 +210,17 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
           plot: bool = True, eval_matches: int = 30) -> dict:
     """Trainiert EINE Stufe (neu oder weiter) und gibt ihre Zusammenfassung zurück."""
     plan = config.TRAINING_PLANS[stufe]
-    if continue_training and model_path(stufe).exists():
+    shared = None
+    if stufe == "champion" and continue_training:
+        # Mit Datenbank: mit dem gemeinsamen Champion weitermachen (lernt auch beim Spielen)
+        from server import live_training
+        shared = live_training.load_for_training()
+        if shared is not None:
+            print(f"Champion aus der Datenbank geladen: {shared.episodes} Kämpfe, {len(shared.q)} Zustände")
+    if shared is not None:
+        agent = shared
+        total = total or plan["continue_episodes"]
+    elif continue_training and model_path(stufe).exists():
         agent = QAgent.load(model_path(stufe))
         print(f"'{stufe}' geladen: {agent.episodes} Kämpfe, {len(agent.q)} Zustände")
         total = total or plan["continue_episodes"]
@@ -270,6 +280,13 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
     summary_path().write_text(json.dumps(summaries, indent=2, ensure_ascii=False), encoding="utf-8")
     for bot, rate in evaluation.items():
         print(f"  Siegquote gegen {bot:<10} {rate:4.0%}")
+    if stufe == "champion":
+        # Mit Datenbank: Ergebnis dort ablegen, wenn es nicht schlechter ist als der gemeinsame Champion
+        from server import live_training
+        message = live_training.publish_local(agent)
+        if message:
+            print(message)
+            summary["datenbank"] = message
     if plot:
         plot_learning_curve(stufe)
         print(f"Lernkurve gespeichert: {curve_path(stufe)}")

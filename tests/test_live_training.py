@@ -136,7 +136,7 @@ def test_trainer_learns_publishes_and_reverts(data_dir, base_model):
     assert info["version"] == 1 and (data_dir / "champion.json").exists()
     assert live_training.submit(bot_match(1)) and live_training.submit(bot_match(2))
     (data_dir / "eingang" / "kaputt.json").write_text("{kein json", encoding="utf-8")
-    assert trainer.work() == 2
+    assert trainer.work() == 3                                      # 2 gelernt, 1 verworfen
     info = live_training.champion_info()
     assert info["learned"] == 2 and info["sources"] == {"ki": 2} and info["rejected"] == 1
     assert info["waiting"] == 0
@@ -263,3 +263,69 @@ def test_website_shows_the_champion_training():
     assert 'id="champion-area"' in page and "showChampion" in page
     stats = PartyManager(training=True).live_stats()
     assert stats["champion"]["training"] is True
+
+
+# ------------------------------------------------------------------ gemeinsamer Speicher (Datenbank)
+from server.champion_store import describe, parse_url, sqlite_store  # noqa: E402
+
+
+def test_database_url_is_parsed_without_leaking_the_password():
+    data = parse_url("jdbc:mysql://nutzer:ge%5Eheim%21%2Bx@db0.example.org:3306/s1_champion")
+    assert data == {"host": "db0.example.org", "port": 3306, "user": "nutzer", "password": "ge^heim!+x",
+                    "database": "s1_champion"}
+    assert "ge^heim" not in describe("mysql://nutzer:ge%5Eheim@db0.example.org/x")
+    with pytest.raises(ValueError):
+        parse_url("http://irgendwas")
+
+
+def test_url_comes_from_environment_or_local_file(tmp_path, monkeypatch):
+    from server import champion_store
+    assert champion_store.database_url() == ""              # in Tests: keine echte Datenbank
+    champion_store.DB_FILE.write_text("# Kommentar\nmysql://a:b@h/d\n", encoding="utf-8")
+    assert champion_store.database_url() == "mysql://a:b@h/d"
+    monkeypatch.setenv("CHAMPION_DB", "mysql://x:y@z/w")
+    assert champion_store.database_url() == "mysql://x:y@z/w"
+
+
+def test_sql_store_versions_status_and_fights(tmp_path):
+    store = sqlite_store(tmp_path / "champion.db")
+    assert store.status() == {} and store.model() is None
+    assert store.publish('{"q": {}}', {"strength": 0.5}, "repository") == 1
+    assert store.publish('{"q": {"a": {}}}', {"strength": 0.6}, "lokal") == 2
+    assert store.status()["version"] == 2 and store.status()["source"] == "lokal"
+    assert store.model() == '{"q": {"a": {}}}' and store.model(1) == '{"q": {}}'
+    assert store.add_fight(bot_match(1)) and store.add_fight(bot_match(2))
+    assert store.waiting() == 2
+    fights = store.fights(10)
+    store.done([fights[0][0]])
+    assert store.waiting() == 1 and len(store.fights(10)) == 1
+    sqlite_store(tmp_path / "champion.db")                  # Tabellen nochmal anlegen: kein Fehler
+
+
+def test_server_and_local_training_share_the_champion(tmp_path, base_model):
+    store = sqlite_store(tmp_path / "champion.db")
+    server = live_training.LiveTrainer(base_model, store=store)
+    assert server.version == 1 and store.status()["source"] == "repository"
+    server.check(strength=0.6)                                       # Server veröffentlicht V2
+    # Lokales Training holt den gemeinsamen Champion, trainiert und legt ihn ab
+    local = live_training.load_for_training(store)
+    assert local.to_dict()["q"] == server.agent.to_dict()["q"]
+    local.q["lokal-gelernt"] = {"JAB": 3.0}
+    message = live_training.publish_local(local, store, strength=0.62)
+    assert "Version 3" in message and store.status()["source"] == "lokal"
+    assert "schlechter" not in message
+    worse = live_training.publish_local(local, store, strength=0.40)
+    assert "NICHT" in worse and store.status()["version"] == 3       # schlechter: nicht abgelegt
+    # Der Server übernimmt die neuere Version beim nächsten Durchgang
+    store.add_fight(bot_match(3))
+    assert server.work() == 1
+    assert server.version == 3 and "lokal-gelernt" in server.agent.q
+    assert store.status()["learned"] == 1 and store.status()["sources"] == {"ki": 1}
+    # Ein Neustart (z. B. Deploy) macht mit dem Stand aus der Datenbank weiter
+    again = live_training.LiveTrainer(base_model, store=store)
+    assert again.version == 3 and "lokal-gelernt" in again.agent.q
+
+
+def test_without_database_local_training_changes_nothing():
+    assert live_training.load_for_training() is None
+    assert live_training.publish_local(QAgent(seed=1)) == ""

@@ -215,7 +215,7 @@ def main() -> None:
     print("  Beenden mit Strg+C")
     if not args.ohne_training:
         live_training.start_worker()     # eigener Prozess: Champion lernt aus echten Kämpfen
-        print(f"  Champion-Training: an (Daten in {live_training.data_dir()})")
+        print(f"  Champion-Training: an ({live_training.storage_text()})")
     try:
         asyncio.run(serve(args.host, args.port, training=not args.ohne_training))
     except KeyboardInterrupt:

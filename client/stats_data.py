@@ -1,8 +1,8 @@
-"""Liest die Daten für den Statistik-Bildschirm aus den Dateien des KI-Servers.
+"""Liest die Daten für den Statistik-Bildschirm aus den Dateien von Spiel und Training.
 
   server/logs/training_<stufe>.csv  – eine Zeile pro Trainingskampf (vom Trainer)
   server/logs/training_summary.json – Siegquoten jeder Stufe gegen die Bots
-  server/logs/live_kaempfe.csv      – eine Zeile pro Kampf gegen einen Menschen (vom Server)
+  server/logs/live_kaempfe.csv      – eine Zeile pro Kampf gegen einen Menschen (vom Spiel)
   server/models/<stufe>.json        – die Q-Tabellen (Anzahl Kämpfe und Zustände)
   server/models/profiles/*.json     – Vorhersage-Statistik des Spielers
 

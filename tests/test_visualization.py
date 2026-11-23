@@ -121,7 +121,7 @@ def test_models_live_matches_and_player_profile():
     agent.episodes = 42
     agent.update("s", Action.JAB, 1.0, None)
     agent.save(model_path("champion"))
-    from server.server import write_live_log
+    from client.ai_player import write_live_log
     write_live_log("champion", "sieg", "KO", (30, 10, 0, 0, 0))
     write_live_log("champion", "niederlage", "PUNKTE", (10, 30, 0, 0, 0))
     predictor = ActionPredictor()

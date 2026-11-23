@@ -20,7 +20,6 @@ def app(monkeypatch):
     pygame.init()
     pygame.display.set_mode((320, 180))
     app = App()
-    app.use_server = False   # Tests sprechen nie mit einem echten KI-Server
     return app
 
 

@@ -160,15 +160,6 @@ CONTROLS = {
 SOUND_VOLUME = 0.6
 MUSIC_VOLUME = 0.35
 
-# ---------------------------------------------------------------------------
-# Netzwerk: Spiel <-> KI-Server (WebSocket auf diesem PC)
-# ---------------------------------------------------------------------------
-SERVER_HOST = "127.0.0.1"         # localhost als IPv4-Adresse (eindeutig und schnell unter Windows)
-SERVER_PORT = 8765
-SERVER_CONNECT_TIMEOUT = 1.0   # Sekunden: so lange wird beim Kampfstart auf den Server gewartet
-SERVER_REPLY_WAIT = 0.004      # Sekunden: so lange wartet ein Tick höchstens auf die Antwort
-SERVER_MAX_LAG_TICKS = 15      # so viele unbeantwortete Ticks -> Server gilt als zu langsam
-SERVER_TIMEOUT = 0.5           # Sekunden ohne Antwort -> Server gilt als ausgefallen
 
 # ---------------------------------------------------------------------------
 # Mehrspieler: zwei Menschen boxen über einen eigenen Server gegeneinander

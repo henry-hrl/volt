@@ -21,5 +21,4 @@ class App:
         self.ring = RingRenderer(self.font)
         self.difficulty = "profi"   # zuletzt gewählte Schwierigkeitsstufe
         self.smoke = smoke          # Smoke-Test: Bot gegen Bot, keine Eingaben nötig
-        self.use_server = True      # KI über den KI-Server spielen (sonst gleich offline)
         self.last_engine = None     # Engine des letzten Kampfes (für Ergebnis und Smoke-Test)

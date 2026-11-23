@@ -39,9 +39,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="Mit welchem Bildschirm das Spiel startet")
     parser.add_argument("--difficulty", default="profi", choices=list(config.DIFFICULTIES))
     parser.add_argument("--screenshot", help="Am Ende ein Bildschirmfoto in diese Datei speichern")
-    parser.add_argument("--offline", action="store_true", help="KI-Server nicht benutzen")
-    parser.add_argument("--server", action="store_true",
-                        help="Im Smoke-Test trotzdem den KI-Server benutzen")
+    parser.add_argument("--offline", action="store_true",
+                        help="Ohne Internet: keine Update-Prüfung, keine Kämpfe teilen")
     return parser.parse_args(argv)
 
 
@@ -106,8 +105,6 @@ def run(argv: list[str] | None = None) -> int:
     app = App(smoke=args.smoke)
     app.audio = audio.init()
     app.difficulty = args.difficulty
-    # Lokalen KI-Server nur aus dem Quellcode suchen (start_server.bat) – die EXE hat keinen
-    app.use_server = not args.offline and not config.FROZEN and (args.server or not args.smoke)
     app.share_matches = not args.smoke and not args.offline   # Kämpfe fürs Champion-Training
     if not args.smoke and not args.offline:
         from client.updater import UpdateCheck

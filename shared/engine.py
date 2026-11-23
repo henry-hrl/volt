@@ -1,8 +1,8 @@
 """Die Kampf-Engine: alle Regeln des Boxkampfs, komplett OHNE Grafik.
 
 Warum ohne Grafik?
-  * Der KI-Server kann dieselben Regeln tausendfach pro Sekunde im Hintergrund
-    durchrechnen (Self-Play-Training), ganz ohne Fenster.
+  * Training und Mehrspieler-Server rechnen dieselben Regeln tausendfach pro Sekunde
+    im Hintergrund durch, ganz ohne Fenster.
   * Die Regeln lassen sich mit automatischen Tests prüfen.
 
 Warum deterministisch und "tick-basiert"?

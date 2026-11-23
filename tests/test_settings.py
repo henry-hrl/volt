@@ -23,7 +23,6 @@ def app(monkeypatch):
     pygame.init()
     pygame.display.set_mode((320, 180))
     application = App()
-    application.use_server = False
     return application
 
 

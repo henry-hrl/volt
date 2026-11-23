@@ -5,9 +5,8 @@ Du boxt in einer 2D-Seitenansicht gegen einen KI-Boxer. Die KI ist als endlicher
 aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
 > **Stand: Meilenstein 6 – Sound & Feinschliff.** Der KI-Boxer „Volt“ entscheidet mit
-> einem taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
-> KI-Server oder direkt im Spiel; der Champion lernt zusätzlich auf dem Mehrspieler-Server (fps.ms)
-> aus allen Kämpfen. Mit **F1** sieht man
+> einem taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er rechnet direkt im Spiel;
+> der Champion lernt zusätzlich auf dem Mehrspieler-Server (fps.ms) aus allen Kämpfen. Mit **F1** sieht man
 > live, was im Automaten passiert; der Menüpunkt **KI-Statistik** zeigt die Lernkurve.
 > Chiptune-Sound und Menü-Melodie werden per Code erzeugt. Es folgt die Präsentations-Doku.
 
@@ -31,24 +30,23 @@ Hinweis: Eine eigene Umgebung ist wichtig, weil sich das alte `pygame` und `pyga
 
 | Datei | Was passiert |
 |---|---|
-| `start_server.bat` | Startet den KI-Server (zuerst starten, Fenster offen lassen) |
 | `start_game.bat` | Startet das Spiel (richtet beim ersten Mal automatisch alles ein) |
 | `train.bat` | Trainiert die KI ohne Grafik (jede Stufe einzeln, neu oder weiter) |
 | `start_multiplayer_server.bat` | Startet den Mehrspieler-Server (Mensch gegen Mensch über das Netzwerk) |
 | `build_exe.bat` | Baut `KI-im-Ring.exe` (läuft ohne Python) und stellt sie auf Wunsch zum Download bereit |
 | `run_tests.bat` | Führt alle automatischen Tests und einen kurzen Smoke-Test aus |
 
-**Wo rechnet Volt?** Unten rechts im Kampf steht **„KI: IM SPIEL“**: Volt rechnet direkt im Spiel
-mit dem gespeicherten Modell – das ist der Normalfall (die EXE macht es immer so). Wer aus dem
-Quellcode spielt und vorher `start_server.bat` startet, sieht grün **„KI: KI-SERVER“**: Dann rechnet
-der lokale KI-Server (lernt live mit). Der Champion lernt außerdem auf dem Mehrspieler-Server aus
+**Wo rechnet Volt?** Direkt im Spiel, mit dem gespeicherten Modell der gewählten Stufe (unten
+rechts im Kampf steht z. B. „KI: CHAMPION“). Nach jedem Kampf speichert das Spiel, was Volt gelernt
+hat (Champion: Q-Tabelle, alle Stufen: Vorhersage über dich), und schreibt eine Zeile ins
+Kampf-Protokoll für die KI-Statistik. Der Champion lernt außerdem auf dem Mehrspieler-Server aus
 allen geteilten Kämpfen (siehe „Der Champion lernt auf dem Server mit“).
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
 - `--scene title|fight|stats|settings|multiplayer|tutorial` – mit welchem Bildschirm das Spiel startet (Standard: Titel)
 - `--difficulty anfaenger|profi|champion` – Schwierigkeitsstufe beim Direktstart
-- `--offline` – KI-Server nicht benutzen
+- `--offline` – ohne Internet: keine Update-Prüfung, keine Kämpfe teilen
 - `--smoke` – Bot gegen KI, beendet sich nach `--seconds` Sekunden selbst (Absturz-Test)
 
 Ablauf gegen die KI: Titel → GEGEN DIE KI → Gegner wählen (Anfänger / Profi / Champion) → Kampf über 3 Runden → Ergebnis
@@ -261,13 +259,12 @@ Alle Zahlen (Schaden, Phasenlängen, Reichweiten, Ausdauer, Rundenlänge) stehen
 ## Projektstruktur
 
 ```
-shared/   Spielregeln ohne Grafik (von Spiel UND später vom KI-Server benutzt)
+shared/   Spielregeln ohne Grafik (von Spiel, Training UND Mehrspieler-Server benutzt)
   config.py    alle Balancing-Werte und die Steuerung
   actions.py   die Aktionen (Jab, Haken, Block, ...)
   fighter.py   der Kämpfer als endlicher Automat (Übergangstabelle TRANSITIONS)
   engine.py    deterministische Kampfsimulation mit 60 Ticks pro Sekunde
   observation.py was die KI "sieht": Abstand, HP, Ausdauer ... in wenigen Stufen
-  protocol.py    Nachrichtenformate Spiel <-> KI-Server (JSON)
   netplay.py     Nachrichtenformate Spiel <-> Mehrspieler-Server
   version.py     Versionsnummer des Spiels (setzt build_exe.bat)
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
@@ -286,7 +283,8 @@ ai/       die KI
 client/   das Spiel mit Fenster (pygame-ce)
   main.py          Hauptschleife, Fixed Timestep, Smoke-Test
   app.py           gemeinsame Ressourcen (Schrift, Sprites, Ring)
-  net.py           Verbindung zum KI-Server (Hintergrund-Thread) mit Offline-Fallback
+  ai_player.py     Volt im Kampf: Gehirn im Spiel, speichert nach dem Kampf, Kampf-Protokoll
+  champion_sync.py Kämpfe an den Server schicken, neuesten Champion holen
   multiplayer.py   Verbindung zum Mehrspieler-Server und Server-Prüfung
   updater.py       Update-Prüfung, Download und Austausch der EXE
   userdata.py      EXE: Daten im Benutzerordner (%APPDATA%\KI im Ring) vorbereiten
@@ -299,8 +297,7 @@ client/   das Spiel mit Fenster (pygame-ce)
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)
-server/   KI-Server und Training
-  server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
+server/   Training und Mehrspieler-Server
   trainer.py       Training mit Curriculum (adaptiv / Self-Play), bester Stand, CSV und Lernkurve
   live_training.py Champion lernt auf dem Mehrspieler-Server aus echten Kämpfen (eigener Prozess)
   champion_store.py  Speicher für den Champion: MySQL-Datenbank oder Dateien

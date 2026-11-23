@@ -12,7 +12,7 @@ from ai.replay import Recorder
 from ai.scripted_bots import ScriptedBot
 from client import audio
 from client.input_handler import PlayerInput
-from client.net import AIController
+from client.ai_player import AIPlayer
 from client.render import palette as pal
 from client.fsm_view import FsmView
 from client.render.effects import Effects
@@ -75,8 +75,7 @@ class FightScene(Scene):
         self.pause_menu = Menu([("WEITER", "resume"), ("AUFGEBEN", "give_up"),
                                 ("SPIEL BEENDEN", "quit")])
         self.engine = Engine()
-        # Die KI: über den KI-Server, oder offline im Spiel, falls der Server nicht läuft.
-        self.ai = AIController(app.difficulty, use_server=app.use_server)
+        self.ai = AIPlayer(app.difficulty)   # Volt rechnet direkt im Spiel
         self.match_finished = False
         self.recorder = Recorder()        # Tastendrücke beider Boxer (fürs Champion-Training)
         self.player_input = PlayerInput()
@@ -97,10 +96,8 @@ class FightScene(Scene):
 
     @property
     def status_text(self) -> str:
-        """Zeile unten rechts im HUD."""
-        # "IM SPIEL" = Volt rechnet direkt im Spiel (normal); "KI-SERVER" = lokaler KI-Server
-        return "KI: " + {"SERVER": "KI-SERVER", "OFFLINE": "IM SPIEL", "VERBINDE": "VERBINDE ..."}.get(
-            self.ai.mode, self.ai.mode)
+        """Zeile unten rechts im HUD: gegen welche Stufe gekämpft wird."""
+        return f"KI: {config.DIFFICULTIES[self.app.difficulty]['label'].upper()}"
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:

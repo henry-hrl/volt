@@ -12,8 +12,8 @@ Ablauf einer Entscheidung (alle paar Ticks, wenn der eigene Boxer handlungsfähi
   6. Wählen:              beste erlaubte Aktion laut Q-Tabelle (epsilon-greedy)
 
 Das Gehirn braucht NICHT die ganze Engine, sondern pro Tick nur eine kleine
-"TickInput"-Nachricht. Deshalb kann es genauso im Spiel (offline) wie auf dem
-KI-Server laufen: Der Client schickt dem Server einfach diese Nachricht.
+"TickInput"-Nachricht. Deshalb läuft es genauso im Spiel wie im Training oder beim
+Nachspielen aufgezeichneter Kämpfe (ai/replay.py).
 
 Für Training und Spiel gibt es zusätzlich dieselbe Schnittstelle wie bei den Scripted Bots
 (choose_action, on_events, end_match), die die TickInput-Nachricht selbst aus der Engine baut.

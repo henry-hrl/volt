@@ -7,8 +7,7 @@ Nach jeder Entscheidung schauen wir, was seitdem passiert ist:
 Am Kampfende gibt es einen großen Bonus (Sieg) bzw. Malus (Niederlage).
 Die Gewichte stehen in config.REWARD.
 
-Die Belohnung wird nur aus Zählern berechnet (nicht aus der Engine selbst). Deshalb
-kann sie auch der KI-Server ausrechnen, dem der Client diese Zähler schickt.
+Die Belohnung wird nur aus Zählern berechnet (nicht aus der Engine selbst).
 """
 
 from __future__ import annotations

@@ -22,7 +22,7 @@ from websockets.sync.client import connect
 
 from shared import config, netplay
 
-TIMEOUT = 75                         # ein schlafender Server bei Render braucht bis zu 1 Minute
+TIMEOUT = 20                         # Sekunden
 
 
 def share_match(record: dict, address: str | None = None, wait: bool = False) -> threading.Thread:

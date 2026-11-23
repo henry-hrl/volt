@@ -33,13 +33,13 @@ def test_version_numbers_compare_correctly():
 
 
 def test_web_address_of_the_server():
-    assert netplay.http_url("volt.onrender.com", "/api/version", 8766) == "https://volt.onrender.com/api/version"
+    assert netplay.http_url("volt.hostedbyfps.com", "/api/version", 8766) == "https://volt.hostedbyfps.com/api/version"
     assert netplay.http_url("192.168.1.20", "download", 8766) == "http://192.168.1.20:8766/download"
-    assert netplay.http_url("https://volt.onrender.com/", "/download", 8766) == "https://volt.onrender.com/download"
+    assert netplay.http_url("https://volt.hostedbyfps.com/", "/download", 8766) == "https://volt.hostedbyfps.com/download"
 
 
 # ------------------------------------------------------------ Daten der EXE
-def make_bundle(folder, server="volt.onrender.com"):
+def make_bundle(folder, server="volt.hostedbyfps.com"):
     (folder / "models").mkdir(parents=True)
     (folder / "logs").mkdir()
     (folder / "models" / "champion.json").write_text('{"episodes": 5}', encoding="utf-8")
@@ -74,8 +74,8 @@ def test_update_replaces_models_but_keeps_player_data(tmp_path):
 
 def test_exe_brings_its_default_server(tmp_path):
     userdata.prepare(make_bundle(tmp_path / "bundle"), tmp_path / "daten", frozen=True)
-    assert config.MULTIPLAYER_SERVER == "volt.onrender.com"
-    assert Settings().multiplayer_server == "volt.onrender.com"     # neue Spieler: gleich richtig
+    assert config.MULTIPLAYER_SERVER == "volt.hostedbyfps.com"
+    assert Settings().multiplayer_server == "volt.hostedbyfps.com"     # neue Spieler: gleich richtig
 
 
 # --------------------------------------------------------- Download auf dem Server
@@ -265,10 +265,10 @@ def test_build_helpers(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         build_exe.set_version("zwei")
     monkeypatch.setattr(build_exe, "BUILD_DIR", tmp_path / "build")
-    data = build_exe.prepare_bundle_data("volt.onrender.com")
+    data = build_exe.prepare_bundle_data("volt.hostedbyfps.com")
     assert (data / "models" / "champion.json").exists()
     assert json.loads((data / "defaults.json").read_text(encoding="utf-8")) == {
-        "multiplayer_server": "volt.onrender.com"}
+        "multiplayer_server": "volt.hostedbyfps.com"}
     exe = tmp_path / "KI-im-Ring.exe"
     exe.write_bytes(b"abc")
     info = build_exe.file_info(exe, "2.0.0")

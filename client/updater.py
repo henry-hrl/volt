@@ -26,7 +26,7 @@ from pathlib import Path
 from shared import config, netplay
 from shared.version import GAME_VERSION, is_newer
 
-CHECK_TIMEOUT = 75          # Sekunden (ein schlafender Server bei Render braucht bis zu 1 Minute)
+CHECK_TIMEOUT = 20          # Sekunden
 USER_AGENT = f"KI-im-Ring/{GAME_VERSION}"
 
 

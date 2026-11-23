@@ -4,7 +4,7 @@ build_exe.bat (mit "Veröffentlichen") legt zwei Dateien in den Ordner downloads
     KI-im-Ring.exe   das Spiel
     version.json     {"version": "1.1.0", "file": "KI-im-Ring.exe", "size": ..., "sha256": ...}
 
-Nach "git push" baut Render den Server neu – und dieser liefert dann aus:
+Nach "git push" baut fps.ms den Server neu – und dieser liefert dann aus:
     /api/version   welche Version es zum Herunterladen gibt (fragt das Spiel beim Start ab)
     /download      die EXE selbst
 

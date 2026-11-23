@@ -6,7 +6,8 @@ aufgebaut und lernt später mit Q-Learning und einer Markov-Vorhersage.
 
 > **Stand: Meilenstein 6 – Sound & Feinschliff.** Der KI-Boxer „Volt“ entscheidet mit
 > einem taktischen Automaten, einer Markov-Vorhersage und Q-Learning. Er läuft auf einem eigenen
-> KI-Server und lernt dort live weiter; ohne Server spielt er offline im Spiel. Mit **F1** sieht man
+> KI-Server oder direkt im Spiel; der Champion lernt zusätzlich auf dem Mehrspieler-Server (fps.ms)
+> aus allen Kämpfen. Mit **F1** sieht man
 > live, was im Automaten passiert; der Menüpunkt **KI-Statistik** zeigt die Lernkurve.
 > Chiptune-Sound und Menü-Melodie werden per Code erzeugt. Es folgt die Präsentations-Doku.
 
@@ -37,9 +38,11 @@ Hinweis: Eine eigene Umgebung ist wichtig, weil sich das alte `pygame` und `pyga
 | `build_exe.bat` | Baut `KI-im-Ring.exe` (läuft ohne Python) und stellt sie auf Wunsch zum Download bereit |
 | `run_tests.bat` | Führt alle automatischen Tests und einen kurzen Smoke-Test aus |
 
-**Mit Server spielen:** erst `start_server.bat`, dann `start_game.bat`. Unten rechts im Kampf steht
-dann grün **„KI: SERVER“**. Läuft kein Server (oder antwortet er zu langsam), spielt die KI
-automatisch im Spiel weiter – dann steht dort orange **„KI: OFFLINE“**.
+**Wo rechnet Volt?** Unten rechts im Kampf steht **„KI: IM SPIEL“**: Volt rechnet direkt im Spiel
+mit dem gespeicherten Modell – das ist der Normalfall (die EXE macht es immer so). Wer aus dem
+Quellcode spielt und vorher `start_server.bat` startet, sieht grün **„KI: KI-SERVER“**: Dann rechnet
+der lokale KI-Server (lernt live mit). Der Champion lernt außerdem auf dem Mehrspieler-Server aus
+allen geteilten Kämpfen (siehe „Der Champion lernt auf dem Server mit“).
 
 Optionen, z. B. `start_game.bat --scene fight --difficulty champion`:
 
@@ -64,7 +67,7 @@ also nichts zu installieren.
    kurz im Smoke-Test-Modus (ein Spielfenster ist ein paar Sekunden zu sehen).
 3. Mit „J“ landet die EXE zusätzlich in **`downloads/`**. Danach hochladen:
    `git add shared/version.py downloads` → `git commit -m "Version 1.0.1"` → `git push`.
-   Render baut den Server neu und bietet die EXE an.
+   fps.ms baut den Server neu und bietet die EXE an.
 
 **Herunterladen:** Auf der Webseite des Servers erscheint der Bereich **„Spiel herunterladen“**
 mit Versionsnummer und Größe. Die Datei kommt direkt vom Server (`/download`).
@@ -83,11 +86,11 @@ stattdessen die Download-Seite im Browser.
   einem Update werden dort die Modelle und Trainings-Logs durch die neuen ersetzt; Einstellungen,
   Spielerprofil und das Protokoll der eigenen Kämpfe bleiben erhalten.
 - Als Server-Adresse ist in der EXE die aus deinen eigenen Einstellungen voreingestellt
-  (z. B. `volt-cj5j.onrender.com`), damit Mitspieler sofort online spielen können.
+  (z. B. `volt.hostedbyfps.com`), damit Mitspieler sofort online spielen können.
 - Windows kennt die EXE nicht (sie ist nicht signiert). Beim ersten Start einer heruntergeladenen
   EXE warnt SmartScreen: **„Weitere Informationen“ → „Trotzdem ausführen“**. Updates über das Spiel
   selbst lösen diese Warnung nicht aus.
-- Die EXE liegt im Git-Repository, damit Render sie ausliefern kann. Jede Version macht das
+- Die EXE liegt im Git-Repository, damit der Server (fps.ms) sie ausliefern kann. Jede Version macht das
   Repository um gut 25 MB größer – für ein Schulprojekt mit einigen Versionen ist das in Ordnung.
 - Direkt in der Konsole: `build_exe.bat --version 1.2.0 --publish` (ohne Fragen),
   `--ohne-tests`, `--ohne-selbsttest`, `--server ADRESSE` (andere Voreinstellung).
@@ -153,25 +156,8 @@ wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf l
 
 - *Gleicher PC:* zum Ausprobieren zwei Spiele und den Server auf einem Rechner starten.
 - *Gleiches Netzwerk (WLAN/LAN):* Server auf einem PC, die anderen verbinden sich mit seiner IP.
-- *Internet:* Server bei einem Hoster starten (siehe unten) oder Port 8766 im Router an den
+- *Internet:* Server bei fps.ms hosten (siehe unten) oder Port 8766 im Router an den
   Server-PC weiterleiten. Die Spieler tragen dann diese Adresse ein.
-
-**Server bei Render hosten** (https://render.com, kostenloser Tarif reicht):
-
-1. Im Dashboard **New → Web Service** wählen und das GitHub-Repository verbinden.
-2. Eintragen:
-   - **Language:** Python 3
-   - **Build Command:** `pip install -r requirements-server.txt`
-   - **Start Command:** `python -m server.multiplayer_server`
-   - **Health Check Path** (unter „Advanced“, optional): `/healthz`
-3. Nach dem Deploy zeigt Render die Adresse an, z. B. `https://mein-server.onrender.com`.
-   Im Spiel unter **EINSTELLUNGEN → SERVER** nur `mein-server.onrender.com` eintragen –
-   das Spiel verbindet sich dann automatisch verschlüsselt (wss, Port 443).
-
-Hinweise: Den Port gibt Render über die Umgebungsvariable `PORT` vor, der Server liest sie
-selbst. Im kostenlosen Tarif legt Render den Server nach 15 Minuten ohne Besucher schlafen; das
-erste Verbinden danach dauert bis zu einer Minute (das Spiel wartet so lange). Alternativ liest
-Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt alles selbst ein.
 
 **Hosten bei fps.ms (GitHub-Deployment):**
 
@@ -188,7 +174,7 @@ Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt all
 5. Bei jedem `git push` baut fps.ms neu (Verlauf und Statistik beginnen dann leer).
 
 **Die Webseite des Servers:** Öffnet man die Adresse des Servers im Browser (lokal
-`http://127.0.0.1:8766/`, bei Render `https://mein-server.onrender.com`), sieht man eine Seite im
+`http://127.0.0.1:8766/`, bei fps.ms `https://mein-server.hostedbyfps.com`), sieht man eine Seite im
 Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift, im Hintergrund das **Publikum**
 der Halle (Pixel-Köpfe, Scheinwerfer, Blitzlichter; je mehr Kämpfe laufen, desto unruhiger). Im
 Browser-Tab steht das Spiel-Symbol (roter Boxhandschuh) als Favicon. Alles steht in Boxen:
@@ -210,7 +196,7 @@ Browser-Tab steht das Spiel-Symbol (roter Boxhandschuh) als Favicon. Alles steht
 
 Die Grafiken sind einfarbig (gelb), die Spielerfarben kennzeichnen nur Spieler und stehen immer
 neben dem Namen. Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es als JSON).
-Verlauf und Zeitreihe liegen nur im Speicher: Startet der Server neu (bei Render z. B. nach einem
+Verlauf und Zeitreihe liegen nur im Speicher: Startet der Server neu (z. B. nach einem
 Deploy), beginnen sie leer. Code: `server/website.py`.
 
 **Wie es technisch funktioniert** (`server/multiplayer_rooms.py`, `shared/netplay.py`): Der Server
@@ -322,11 +308,9 @@ server/   KI-Server und Training
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
-requirements-server.txt  nur das, was der Mehrspieler-Server beim Hoster braucht (websockets)
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
 tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
 downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
-render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
 app.py                   Startdatei für Hoster, die app.py starten (z. B. fps.ms)
 live_daten/              Champion-Training auf dem Server (entsteht dort, nicht im Git)
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json

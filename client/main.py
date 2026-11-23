@@ -106,7 +106,8 @@ def run(argv: list[str] | None = None) -> int:
     app = App(smoke=args.smoke)
     app.audio = audio.init()
     app.difficulty = args.difficulty
-    app.use_server = not args.offline and (args.server or not args.smoke)
+    # Lokalen KI-Server nur aus dem Quellcode suchen (start_server.bat) – die EXE hat keinen
+    app.use_server = not args.offline and not config.FROZEN and (args.server or not args.smoke)
     app.share_matches = not args.smoke and not args.offline   # Kämpfe fürs Champion-Training
     if not args.smoke and not args.offline:
         from client.updater import UpdateCheck

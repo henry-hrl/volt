@@ -3,11 +3,9 @@
 Starten:  start_multiplayer_server.bat   (oder: python -m server.multiplayer_server)
 
 Der Server kann auf einem ANDEREN Rechner laufen als die Spiele (im selben WLAN oder im
-Internet). Die Spieler tragen seine Adresse im Spiel unter MEHRSPIELER -> SERVER ein.
+Internet). Die Spieler tragen seine Adresse im Spiel unter EINSTELLUNGEN -> SERVER ein.
 
-Bei einem Hoster wie Render:  Build Command  pip install -r requirements-server.txt
-                              Start Command  python -m server.multiplayer_server
-(der Port kommt dort automatisch aus der Umgebungsvariable PORT).
+Bei fps.ms startet ihn app.py (der Port kommt aus der Umgebungsvariable SERVER_PORT).
 
 Diese Datei enthält nur den Netzwerk-Teil:
   * WebSocket-Verbindungen der Spiele  -> Nachrichten an den PartyManager weitergeben
@@ -184,14 +182,13 @@ def local_addresses() -> list[str]:
 
 
 def read_arguments(argv: list[str] | None = None) -> argparse.Namespace:
-    """Liest Adresse und Port. Hoster geben den Port in einer Umgebungsvariable vor:
-    Render in PORT, fps.ms in SERVER_PORT. Ohne beide gilt der Standard-Port aus config.py."""
+    """Liest Adresse und Port. fps.ms gibt den Port in SERVER_PORT vor; ohne die Variable gilt
+    der Standard-Port aus config.py."""
     parser = argparse.ArgumentParser(description="Mehrspieler-Server für KI im Ring")
     parser.add_argument("--host", default=config.MULTIPLAYER_BIND,
                         help="Adresse, auf der der Server lauscht (0.0.0.0 = alle)")
     parser.add_argument("--port", type=int,
-                        default=int(os.environ.get("PORT") or os.environ.get("SERVER_PORT")
-                                    or config.MULTIPLAYER_PORT))
+                        default=int(os.environ.get("SERVER_PORT") or config.MULTIPLAYER_PORT))
     parser.add_argument("--ohne-training", action="store_true",
                         help="Champion NICHT mit den Kämpfen weitertrainieren")
     return parser.parse_args(argv)
@@ -208,9 +205,8 @@ def main() -> None:
     print(f"    auf diesem PC:      127.0.0.1:{args.port}")
     for ip in local_addresses():
         print(f"    im selben Netzwerk: {ip}:{args.port}")
-    print("  Über das Internet: Port im Router freigeben oder bei einem Hoster (z. B. Render)")
-    print("  starten – dort lautet die Adresse z. B. mein-server.onrender.com oder")
-    print("  mein-server.hostedbyfps.com")
+    print("  Über das Internet: bei fps.ms hosten (Adresse z. B. mein-server.hostedbyfps.com)")
+    print("  oder Port im Router freigeben")
     print(f"  Webseite mit Live-Statistik: http://127.0.0.1:{args.port}/")
     print("  Beenden mit Strg+C")
     if not args.ohne_training:

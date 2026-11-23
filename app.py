@@ -1,7 +1,7 @@
 """Startdatei für Hoster, die automatisch "app.py" starten (z. B. fps.ms).
 
-Startet den Mehrspieler-Server (server/multiplayer_server.py). Der Port kommt vom Hoster:
-fps.ms gibt ihn in SERVER_PORT vor, Render in PORT – der Server liest beides.
+Startet den Mehrspieler-Server (server/multiplayer_server.py). Den Port gibt fps.ms in der
+Umgebungsvariable SERVER_PORT vor.
 
 Pakete, die der Hoster mit "pip install --prefix .local" installiert, liegen in
 .local/lib/pythonX.Y/site-packages. Damit Python sie sicher findet, wird dieser Ordner hier

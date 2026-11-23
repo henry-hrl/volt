@@ -73,9 +73,7 @@ class Hud:
                 self.font.draw(ui, "ERSCHÖPFT", (x + (BAR_WIDTH if right else 0), 52),
                                pal.ORANGE, align="right" if right else "left")
         self._draw_clock(ui, engine)
-        if "OFFLINE" in status:
-            status_color = pal.ORANGE
-        elif "SERVER" in status or "ONLINE" in status:
+        if "SERVER" in status or "ONLINE" in status:
             status_color = pal.GREEN
         else:
             status_color = pal.GREY

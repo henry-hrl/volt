@@ -98,7 +98,9 @@ class FightScene(Scene):
     @property
     def status_text(self) -> str:
         """Zeile unten rechts im HUD."""
-        return f"KI: {self.ai.mode}"
+        # "IM SPIEL" = Volt rechnet direkt im Spiel (normal); "KI-SERVER" = lokaler KI-Server
+        return "KI: " + {"SERVER": "KI-SERVER", "OFFLINE": "IM SPIEL", "VERBINDE": "VERBINDE ..."}.get(
+            self.ai.mode, self.ai.mode)
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:

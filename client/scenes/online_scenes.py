@@ -442,14 +442,11 @@ class ServerAddressScene(Scene):
             dots = "." * (1 + (self.tick // 20) % 3)
             font.draw(ui, f"PRÜFE SERVER {dots}", (UI_WIDTH // 2, 176), pal.GREEN, scale=2,
                       align="center")
-            if self.check_ticks > 5 * config.TICKS_PER_SECOND:
-                font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
-                          (UI_WIDTH // 2, 212), pal.GREY, align="center")
             font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
             return
         font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
                   (UI_WIDTH // 2, 170), pal.GREY, align="center")
-        font.draw(ui, "IM INTERNET (Z. B. RENDER): MEIN-SERVER.ONRENDER.COM",
+        font.draw(ui, "IM INTERNET (FPS.MS): MEIN-SERVER.HOSTEDBYFPS.COM",
                   (UI_WIDTH // 2, 184), pal.GREY, align="center")
         font.draw(ui, "BEIM SPEICHERN WIRD GEPRÜFT, OB DER SERVER ERREICHBAR IST.",
                   (UI_WIDTH // 2, 198), pal.GREY, align="center")
@@ -613,9 +610,6 @@ class JoinScene(Scene):
         if self.rooms is None:
             dots = "." * (1 + (self.tick // 20) % 3)
             font.draw(ui, f"LADE LISTE {dots}", (UI_WIDTH // 2, middle), pal.GREEN, scale=2, align="center")
-            if self.tick > 5 * config.TICKS_PER_SECOND:
-                font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
-                          (UI_WIDTH // 2, middle + 30), pal.GREY, align="center")
             return
         if not self.rooms:
             font.draw(ui, "GERADE WARTET KEINE ÖFFENTLICHE PARTY.", (UI_WIDTH // 2, middle), pal.WHITE,
@@ -773,9 +767,6 @@ class LobbyScene(Scene):
         if self.color:
             font.draw(ui, f"DEINE FARBE: {player_colors.label(self.color)}", (UI_WIDTH // 2, 244),
                       player_colors.rgb(self.color), align="center")
-        if not self.in_party and self.tick > 5 * config.TICKS_PER_SECOND:
-            font.draw(ui, "DER SERVER WACHT VIELLEICHT GERADE AUF - DAS KANN BIS ZU 1 MINUTE DAUERN.",
-                      (UI_WIDTH // 2, 248), pal.GREY, align="center")
         font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
 
 

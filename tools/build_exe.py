@@ -11,7 +11,7 @@ Was passiert:
      und die Voreinstellung für die Server-Adresse.
   4. Kurzer Selbsttest der fertigen EXE (Smoke-Test: Bot gegen KI, ein paar Sekunden)
   5. Mit --publish: EXE und version.json nach downloads/ kopieren. Nach "git push" liefert
-     der Mehrspieler-Server (z. B. bei Render) genau diese Datei unter /download aus, und
+     der Mehrspieler-Server (bei fps.ms) genau diese Datei unter /download aus, und
      alle Spiele mit älterer Version bieten das Update an.
 
 Ergebnis: dist/KI-im-Ring.exe
@@ -246,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.publish:
         print("  Damit alle das Update bekommen, jetzt hochladen:")
         print(f'    git add shared/version.py downloads && git commit -m "Version {version}" && git push')
-        print("  Danach baut Render den Server neu und bietet die neue Version unter /download an.")
+        print("  Danach baut fps.ms den Server neu und bietet die neue Version unter /download an.")
     else:
         print("  Zum Verteilen über den Server: build_exe.bat erneut mit Veröffentlichen starten")
         print(f"  (oder: python -m tools.build_exe --version {version} --publish)")

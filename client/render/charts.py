@@ -56,7 +56,9 @@ def draw_line_chart(ui: pygame.Surface, font: PixelFont, rect: pygame.Rect, xs: 
         if phase_labels:
             label = name.upper()
             width = len(label) * 6
-            row = 0 if x > row_ends[0] + 4 else 1
+            row = 0 if x > row_ends[0] + 4 else 1 if x > row_ends[1] + 4 else None
+            if row is None:            # kein Platz mehr: nur die Linie, kein Name (sonst Textsalat)
+                continue
             for y in range(plot.bottom, plot.bottom + 11 + row * 9, 2):
                 ui.set_at((x, y), pal.SLATE)
             font.draw(ui, label, (x + 2, plot.bottom + 12 + row * 9), pal.GREY, shadow=None)

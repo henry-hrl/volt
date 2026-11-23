@@ -117,8 +117,8 @@ def apply_snapshot(engine: Engine, message: dict) -> list[GameEvent]:
     return decode_events(message.get("ev", []))
 
 
-# Hoster, die nur verschlüsselte Verbindungen anbieten (Render, fps.ms)
-SECURE_HOSTS = (".onrender.com", ".hostedbyfps.com")
+# Hoster, die nur verschlüsselte Verbindungen anbieten (fps.ms)
+SECURE_HOSTS = (".hostedbyfps.com",)
 
 
 def server_url(text: str, default_port: int) -> str:
@@ -126,8 +126,7 @@ def server_url(text: str, default_port: int) -> str:
 
     Im eigenen Netzwerk wird unverschlüsselt verbunden (ws://rechner:8766). Server bei einem
     Hoster sind nur verschlüsselt erreichbar (wss://, Port 443). Das wird erkannt an:
-    "wss://" oder "https://" am Anfang, Port 443 oder einer Hoster-Adresse wie *.onrender.com
-    oder *.hostedbyfps.com.
+    "wss://" oder "https://" am Anfang, Port 443 oder einer Hoster-Adresse wie *.hostedbyfps.com.
     """
     cleaned = text.strip().lower()
     secure = cleaned.startswith(("wss://", "https://"))

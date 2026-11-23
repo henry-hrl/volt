@@ -382,11 +382,11 @@ def ctrl(scene, k):
 def test_paste_and_copy_in_the_address_field(app, fake_clipboard):
     scene = ServerAddressScene(app, check_factory=FakeCheck)
     key(scene, pygame.K_DELETE)
-    fake_clipboard["text"] = "  https://Volt-Test.onrender.com/ \n"
+    fake_clipboard["text"] = "  https://Volt-Test.hostedbyfps.com/ \n"
     ctrl(scene, pygame.K_v)
-    assert scene.text == "https://volt-test.onrender.com/"      # Leerzeichen weg, klein geschrieben
+    assert scene.text == "https://volt-test.hostedbyfps.com/"      # Leerzeichen weg, klein geschrieben
     ctrl(scene, pygame.K_c)
-    assert fake_clipboard["text"] == "https://volt-test.onrender.com/"
+    assert fake_clipboard["text"] == "https://volt-test.hostedbyfps.com/"
     ctrl(scene, pygame.K_x)                                      # ausschneiden
     assert scene.text == ""
     fake_clipboard["text"] = "!!!"
@@ -653,12 +653,12 @@ def test_both_accept_rematch_over_the_real_server(server_address):
     host.close()
 
 
-# ------------------------------------------------------- Hosting (z. B. Render)
+# ------------------------------------------------------- Hosting (fps.ms)
 def test_server_url_picks_secure_connection_for_hosters():
     assert netplay.server_url("192.168.1.20", 8766) == "ws://192.168.1.20:8766"
     assert netplay.server_url("127.0.0.1:9000", 8766) == "ws://127.0.0.1:9000"
-    assert netplay.server_url("volt.onrender.com", 8766) == "wss://volt.onrender.com:443"
-    assert netplay.server_url("https://volt.onrender.com/", 8766) == "wss://volt.onrender.com:443"
+    assert netplay.server_url("volt.hostedbyfps.com", 8766) == "wss://volt.hostedbyfps.com:443"
+    assert netplay.server_url("https://volt.hostedbyfps.com/", 8766) == "wss://volt.hostedbyfps.com:443"
     assert netplay.server_url("wss://boxen.example.org", 8766) == "wss://boxen.example.org:443"
     assert netplay.server_url("boxen.example.org:443", 8766) == "wss://boxen.example.org:443"
     assert netplay.server_url("faint-forge.hostedbyfps.com", 8766) == "wss://faint-forge.hostedbyfps.com:443"
@@ -694,7 +694,6 @@ def test_port_comes_from_environment(monkeypatch):
     assert read_arguments([]).port == config.MULTIPLAYER_PORT
     monkeypatch.setenv("SERVER_PORT", "25565")      # so macht es fps.ms
     assert read_arguments([]).port == 25565
-    monkeypatch.setenv("PORT", "10000")              # so macht es Render
     args = read_arguments([])
-    assert args.port == 10000 and args.host == "0.0.0.0"
+    assert args.port == 25565 and args.host == "0.0.0.0"
     assert read_arguments(["--port", "9000"]).port == 9000

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pygame
 
+from ai.replay import Recorder
 from ai.scripted_bots import ScriptedBot
 from client import audio
 from client.input_handler import PlayerInput
@@ -77,6 +78,7 @@ class FightScene(Scene):
         # Die KI: über den KI-Server, oder offline im Spiel, falls der Server nicht läuft.
         self.ai = AIController(app.difficulty, use_server=app.use_server)
         self.match_finished = False
+        self.recorder = Recorder()        # Tastendrücke beider Boxer (fürs Champion-Training)
         self.player_input = PlayerInput()
         self.effects = Effects()
         self.hud = Hud(app.font)
@@ -154,6 +156,7 @@ class FightScene(Scene):
         else:
             left_action = self.player_input.next_action(engine.fighters[0].can_act)
         right_action = self.ai.choose_action(engine, 1)
+        self.recorder.add(left_action, right_action)
         events = engine.step(left_action, right_action)
         self.ai.on_events(events, engine)
         if self.left_bot is not None:
@@ -169,6 +172,11 @@ class FightScene(Scene):
             return
         self.match_finished = True
         self.ai.end_match(self.engine, save=not self.app.smoke)  # Smoke-Test speichert nichts
+        if getattr(self.app, "share_matches", False) and self.app.settings.share_fights \
+                and self.left_bot is None:
+            # Den Kampf an den Mehrspieler-Server schicken: Dort lernt der Champion daraus.
+            from client.champion_sync import share_match
+            share_match(self.recorder.record(self.engine, f"ki:{self.app.difficulty}"))
 
     def _count_down_to_result(self) -> None:
         self.end_timer += 1

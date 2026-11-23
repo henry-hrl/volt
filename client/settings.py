@@ -36,6 +36,7 @@ class Settings:
     player_name: str = DEFAULTS["player_name"]                 # Name im Mehrspieler-Modus
     name_chosen: bool = False     # hat der Spieler seinen Namen schon selbst eingegeben?
     tutorial_done: bool = False   # Tutorial gesehen (oder übersprungen)? Sonst startet es von selbst
+    share_fights: bool = True     # Kämpfe gegen die KI an den Server schicken (Champion lernt daraus)
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 
     # ------------------------------------------------------------ Laden/Speichern
@@ -50,6 +51,7 @@ class Settings:
         settings.sound_volume = _volume(data.get("sound_volume"), settings.sound_volume)
         settings.music_volume = _volume(data.get("music_volume"), settings.music_volume)
         settings.debug_at_start = bool(data.get("debug_at_start", settings.debug_at_start))
+        settings.share_fights = bool(data.get("share_fights", settings.share_fights))
         if data.get("debug_size") in config.DEBUG_SIZES:
             settings.debug_size = data["debug_size"]
         from shared.netplay import clean_name

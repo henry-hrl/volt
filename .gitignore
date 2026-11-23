@@ -15,6 +15,11 @@ screenshots/
 server/models/checkpoints/
 # Spielerprofile (Vorhersage-Statistik) sind persönlich und werden nicht eingecheckt:
 server/models/profiles/
+# Version des vom Server geholten Champions (lokal)
+server/models/champion_server.json
+
+# Champion-Training auf dem Mehrspieler-Server (gelernter Stand, wartende Kämpfe)
+live_daten/
 
 # Persönliche Einstellungen (Lautstärke, Tasten)
 einstellungen.json

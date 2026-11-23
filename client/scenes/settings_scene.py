@@ -29,11 +29,11 @@ def _draw_background(scene: Scene, world: pygame.Surface) -> None:
 
 class SettingsScene(Scene):
     music = "menu"
-    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "server", "reset")
+    ROWS = ("sound", "music", "debug_start", "debug_size", "keys", "server", "share", "reset")
     LABELS = {"sound": "EFFEKTE", "music": "MUSIK", "debug_start": "DEBUG BEIM START",
               "debug_size": "DEBUG-GRÖSSE", "keys": "STEUERUNG", "server": "SERVER",
-              "reset": "STANDARD"}
-    ROW_GAP = 29
+              "share": "KÄMPFE TEILEN", "reset": "STANDARD"}
+    ROW_GAP = 26
 
     def __init__(self, app, selected: int = 0, notice: str = ""):
         super().__init__(app)
@@ -65,6 +65,8 @@ class SettingsScene(Scene):
             s.music_volume = round(min(1.0, max(0.0, s.music_volume + step * 0.1)), 2)
         elif row == "debug_start":
             s.debug_at_start = not s.debug_at_start
+        elif row == "share":
+            s.share_fights = not s.share_fights
         elif row == "debug_size":
             index = min(len(SIZE_NAMES) - 1, max(0, SIZE_NAMES.index(s.debug_size) + step))
             s.debug_size = SIZE_NAMES[index]
@@ -75,8 +77,8 @@ class SettingsScene(Scene):
 
     def _confirm(self, row: str) -> None:
         audio.play("menu_select")
-        if row in ("debug_start", "debug_size"):
-            self._change(row, 1 if row == "debug_start" else 0)
+        if row in ("debug_start", "debug_size", "share"):
+            self._change(row, 0 if row == "debug_size" else 1)
         elif row == "keys":
             self.next_scene = KeybindScene(self.app)
         elif row == "server":
@@ -111,6 +113,7 @@ class SettingsScene(Scene):
             "sound": f"{s.sound_volume:.0%}",
             "music": f"{s.music_volume:.0%}",
             "debug_start": "AN" if s.debug_at_start else "AUS",
+            "share": "AN" if s.share_fights else "AUS",
             "debug_size": s.debug_size.upper(),
         }
         return f"< {values[row]} >" if row in values else ""
@@ -140,6 +143,9 @@ class SettingsScene(Scene):
                              lambda i=i: self._select(i))
         if self.notice and self.tick < 6 * config.TICKS_PER_SECOND:
             font.draw(ui, self.notice, (UI_WIDTH // 2, UI_HEIGHT - 40), pal.GREEN, align="center")
+        elif self.ROWS[self.selected] == "share":
+            font.draw(ui, "KÄMPFE GEGEN DIE KI AN DEN SERVER SCHICKEN - DER CHAMPION LERNT DARAUS",
+                      (UI_WIDTH // 2, UI_HEIGHT - 40), pal.GREY, align="center")
         font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK   (ODER MIT DER MAUS)",
                   (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
         font.draw(ui, "WIRD AUTOMATISCH GESPEICHERT", (UI_WIDTH // 2, UI_HEIGHT - 14), pal.GREY,

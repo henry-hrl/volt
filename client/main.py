@@ -107,9 +107,13 @@ def run(argv: list[str] | None = None) -> int:
     app.audio = audio.init()
     app.difficulty = args.difficulty
     app.use_server = not args.offline and (args.server or not args.smoke)
+    app.share_matches = not args.smoke and not args.offline   # Kämpfe fürs Champion-Training
     if not args.smoke and not args.offline:
         from client.updater import UpdateCheck
         app.update_check = UpdateCheck()     # fragt im Hintergrund nach einer neueren Version
+        if config.FROZEN:                    # EXE: neuesten Champion vom Server holen
+            from client.champion_sync import ChampionSync
+            app.champion_sync = ChampionSync()
     scene = first_scene(app, args)
     app.audio.set_music(scene.music)
 

@@ -38,6 +38,7 @@ def isolated_model_files(tmp_path, monkeypatch):
     Alle Speicherorte zeigen während der Tests in einen leeren Temp-Ordner."""
     from shared import config
     monkeypatch.setattr(config, "MODEL_DIR", tmp_path / "models")
+    monkeypatch.setenv("KI_DATEN", str(tmp_path / "live_daten"))   # Champion-Training nie im Projekt
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "models" / "profiles")
     monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(config, "DOWNLOAD_DIR", tmp_path / "downloads")

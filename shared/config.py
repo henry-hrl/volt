@@ -209,6 +209,9 @@ else:
 PROFILE_DIR = MODEL_DIR / "profiles"                       # Vorhersage-Statistik pro Spieler
 SETTINGS_FILE = USER_DATA_DIR / "einstellungen.json"       # eigene Einstellungen
 DOWNLOAD_DIR = PROJECT_ROOT / "downloads"                  # hier liegt die EXE zum Herunterladen
+# Der Mehrspieler-Server trainiert den Champion mit echten Kämpfen weiter und speichert hier
+# (nicht im Git, damit ein neues Deploy den gelernten Stand nicht überschreibt):
+LIVE_DATA_DIR = PROJECT_ROOT / "live_daten"
 DEFAULT_PROFILE = "standard"
 
 # Diskretisierung (aus vielen genauen Zahlen werden wenige Stufen -> kleine Q-Tabelle)

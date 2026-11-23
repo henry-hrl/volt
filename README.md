@@ -294,6 +294,7 @@ ai/       die KI
   q_agent.py       tabellarisches Q-Learning (Q-Tabelle als JSON)
   reward.py        Belohnung für das Lernen
   brain.py         verbindet Automat + Vorhersage + Q-Learning zu einer Entscheidung
+  replay.py        Kämpfe aufzeichnen, exakt nachspielen und daraus lernen
   scripted_bots.py drei einfache Gegner (Zufall, Aggressiv, Defensiv) fürs Training
   training.py      Kämpfe ohne Grafik austragen (Grundlage fürs Training)
 client/   das Spiel mit Fenster (pygame-ce)
@@ -315,6 +316,7 @@ client/   das Spiel mit Fenster (pygame-ce)
 server/   KI-Server und Training
   server.py        WebSocket-Server: liefert Aktionen, lernt live, speichert nach jedem Kampf
   trainer.py       Training mit Curriculum (adaptiv / Self-Play), bester Stand, CSV und Lernkurve
+  live_training.py Champion lernt auf dem Mehrspieler-Server aus echten Kämpfen (eigener Prozess)
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
@@ -325,6 +327,7 @@ tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
 downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
 render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
 app.py                   Startdatei für Hoster, die app.py starten (z. B. fps.ms)
+live_daten/              Champion-Training auf dem Server (entsteht dort, nicht im Git)
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
   models/checkpoints/ Zwischenstände fürs Self-Play (nicht im Git)
@@ -404,6 +407,34 @@ Der Menüpunkt **KI-STATISTIK** zeigt die Lernkurve einer Stufe (mit A/D wechsel
 Durchschnitt über 100 Kämpfe, Trainingsphasen markiert) und daneben: Trainingskämpfe pro Stufe,
 Größe der Q-Tabelle, Siegquoten der Stufe gegen die Bots, Kämpfe gegen Menschen und deine
 Lieblingsaktion laut Vorhersage.
+
+## Der Champion lernt auf dem Server mit
+
+Der Mehrspieler-Server trainiert den **Champion** mit echten Kämpfen weiter:
+
+- **Duelle und Turnierkämpfe** zeichnet der Server selbst auf.
+- **Kämpfe gegen die KI** (jede Stufe) schickt jedes Spiel nach dem Kampf an den Server – nur die
+  Tastendrücke beider Boxer, kein Name. Abschaltbar unter **EINSTELLUNGEN → KÄMPFE TEILEN**.
+
+Ein Kampf wird nur als Folge von Eingaben gespeichert (wenige KB), denn die Engine ist
+deterministisch: Nachgespielt kommt exakt derselbe Kampf heraus. Ein eigener **Lern-Prozess**
+(damit laufende Kämpfe nicht ruckeln) spielt jeden Kampf nach und prüft, ob das gemeldete
+Ergebnis stimmt – sonst wird er verworfen. Dann lernt der Champion aus **beiden** Boxern: Er sieht
+jede Situation so, wie er sie im Kampf sehen würde (Reaktionszeit, Taktik, Vorhersage), und
+bewertet per Q-Learning die Aktion, die der Mensch bzw. die KI wirklich gemacht hat
+(`ai/replay.py`). Nach jedem Kampf trainiert er zusätzlich kurz gegen die Bots, damit er nichts
+verlernt. Alle 20 Kämpfe wird geprüft (30 Kämpfe gegen jeden Bot): Nur wenn er nicht schlechter
+geworden ist, wird der neue Stand **veröffentlicht**; deutlich schlechter → zurück zum letzten
+guten Stand (`server/live_training.py`).
+
+- **Die EXE** holt sich beim Start den neuesten veröffentlichten Champion (`/api/champion`).
+- **Die Webseite** zeigt unter „Champion lernt mit“ Version, Zahl der gelernten Kämpfe (nach
+  Duellen, Turnieren und Kämpfen gegen die KI) und die Stärke.
+- **Gespeichert** wird in `live_daten/` (nicht im Git, ein neues Deploy überschreibt es nicht;
+  anderer Ordner: Umgebungsvariable `KI_DATEN`). Wird ein neu trainierter Champion ins Repository
+  gepusht, beginnt der Server mit diesem.
+- **Ins Projekt holen** (zum Committen): `python -m tools.pull_champion`.
+- Ausschalten: Server mit `--ohne-training` starten.
 
 ## Training (`train.bat`)
 

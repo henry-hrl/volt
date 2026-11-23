@@ -34,7 +34,7 @@ import websockets
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
-from server import downloads, website
+from server import downloads, live_training, website
 from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tournament,  # noqa: F401
                                       log)
 from shared import config, netplay
@@ -97,6 +97,8 @@ def answer_web_request(connection, request, manager: PartyManager):
         /download     die Spiel-EXE (siehe server/downloads.py)
         /healthz      kurzes "OK" für die Erreichbarkeits-Prüfung
         /favicon.svg  das Symbol des Spiels (roter Boxhandschuh) für den Browser-Tab
+        /api/champion       der neueste (auf dem Server weiter gelernte) Champion als JSON
+        /api/champion/info  Version und Stand des Champion-Trainings
     """
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
@@ -111,6 +113,10 @@ def answer_web_request(connection, request, manager: PartyManager):
         body, content_type = "OK\n", "text/plain"
     elif path in ("/", "/index.html"):
         body, content_type = website.render_page(), "text/html"
+    elif path == "/api/champion":
+        body, content_type = live_training.champion_bytes().decode("utf-8"), "application/json"
+    elif path == "/api/champion/info":
+        body, content_type = json.dumps(live_training.champion_info(), ensure_ascii=False), "application/json"
     elif path in ("/favicon.svg", "/favicon.ico"):
         body, content_type = website.favicon_svg(), "image/svg+xml"
     else:
@@ -140,8 +146,9 @@ def _download_response(connection):
 
 
 async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLAYER_PORT,
-                ready: asyncio.Event | None = None, stop: asyncio.Event | None = None) -> None:
-    manager = PartyManager()
+                ready: asyncio.Event | None = None, stop: asyncio.Event | None = None,
+                training: bool = False) -> None:
+    manager = PartyManager(training=training)
     serve.manager = manager
 
     async def handler(websocket):
@@ -153,7 +160,9 @@ async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLA
     # Hoster prüfen den Port oft mit Anfragen, die keine WebSockets sind – das soll das
     # Protokoll nicht mit Fehlermeldungen füllen.
     logging.getLogger("websockets.server").setLevel(logging.CRITICAL)
-    async with websockets.serve(handler, host, port, compression=None, max_size=2048,
+    # max_size: Kampf-Aufzeichnungen für das Champion-Training sind ein paar KB groß
+    async with websockets.serve(handler, host, port, compression=None,
+                                max_size=live_training.MAX_RECORD_BYTES + 4096,
                                 process_request=process_request) as server:
         serve.port = server.sockets[0].getsockname()[1]
         tick_task = asyncio.create_task(ticker(manager))
@@ -183,6 +192,8 @@ def read_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int,
                         default=int(os.environ.get("PORT") or os.environ.get("SERVER_PORT")
                                     or config.MULTIPLAYER_PORT))
+    parser.add_argument("--ohne-training", action="store_true",
+                        help="Champion NICHT mit den Kämpfen weitertrainieren")
     return parser.parse_args(argv)
 
 
@@ -202,8 +213,11 @@ def main() -> None:
     print("  mein-server.hostedbyfps.com")
     print(f"  Webseite mit Live-Statistik: http://127.0.0.1:{args.port}/")
     print("  Beenden mit Strg+C")
+    if not args.ohne_training:
+        live_training.start_worker()     # eigener Prozess: Champion lernt aus echten Kämpfen
+        print(f"  Champion-Training: an (Daten in {live_training.data_dir()})")
     try:
-        asyncio.run(serve(args.host, args.port))
+        asyncio.run(serve(args.host, args.port, training=not args.ohne_training))
     except KeyboardInterrupt:
         log("Server beendet.")
     except OSError as error:

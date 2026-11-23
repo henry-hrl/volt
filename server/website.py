@@ -231,6 +231,12 @@ PAGE = r"""<!doctype html>
   <div id="tournaments-live"></div>
 </section>
 
+<section class="panel quiet" id="champion-area" hidden>
+  <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Champion lernt mit</span>
+    <div class="chips" id="champion-chips"></div></div>
+  <div class="ranked" id="champion-sources"></div>
+</section>
+
 <section class="panel quiet">
     <div class="panel-head"><span class="px" data-scale="3" data-color="yellow">Öffentliche Partys</span></div>
     <div class="scroll"><table id="rooms" hidden>
@@ -725,6 +731,30 @@ function showHistory(history) {
   document.getElementById("history-empty").hidden = history.length > 0;
 }
 
+// Champion-Training: woher die gelernten Kämpfe stammen (einfarbige Balken) + Kennzahlen
+let lastChampion = "";
+function showChampion(champion) {
+  const area = document.getElementById("champion-area");
+  if (!champion || !champion.training) { area.hidden = true; return; }
+  area.hidden = false;
+  const text = JSON.stringify(champion);
+  if (text === lastChampion) return;
+  lastChampion = text;
+  const strength = champion.strength === null || champion.strength === undefined ? "-" : Math.round(100 * champion.strength) + "%";
+  const chips = [["V" + (champion.version || 0), "Version"], [champion.learned || 0, "gelernte Kämpfe"],
+                 [strength, "Stärke"]];
+  if (champion.waiting) chips.push([champion.waiting, "warten"]);
+  document.getElementById("champion-chips").replaceChildren(...chips.map(([value, label]) => {
+    const c = el("span", "chip"); c.append(px(value, 2, "white"), px(label, 2, "grey")); return c; }));
+  const names = {duel: "Duelle", tournament: "Turniere", ki: "Gegen die KI"};
+  const sources = champion.sources || {};
+  const total = Object.values(sources).reduce((a, b) => a + b, 0);
+  const rows = Object.entries(names).map(([key, label]) => ({label, value: sources[key] || 0,
+    text: String(sources[key] || 0), tip: [[label, "yellow"], [(sources[key] || 0) + " von " + total + " gelernten Kämpfen"]]}))
+    .filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+  rankedBars(document.getElementById("champion-sources"), rows, "Noch keine Kämpfe gelernt.");
+}
+
 function showChips(stats) {
   const rate = stats.matches_played ? Math.round(100 * stats.knockouts / stats.matches_played) + "%" : "-";
   const chips = [[stats.matches_played, "Kämpfe"], [rate, "K.O.-Quote"], [stats.tournaments_finished, "Turniere"],
@@ -763,6 +793,7 @@ function show(stats) {
   showOutcomes(stats.outcomes || {});
   showLeaders(stats.leaders || []);
   showChips(stats);
+  showChampion(stats.champion);
   excitement = Math.min(1, 0.15 + 0.3 * (stats.live_matches || []).length);
 }
 

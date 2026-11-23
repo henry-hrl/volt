@@ -1,0 +1,265 @@
+"""Tests: Der Champion lernt auf dem Server aus echten Kämpfen (Aufzeichnen, Prüfen, Lernen,
+Veröffentlichen, Zurückgehen) und die Spiele schicken Kämpfe bzw. holen den neuen Champion."""
+
+import asyncio
+import json
+import os
+import threading
+import time
+
+import pygame
+import pytest
+
+from ai.q_agent import QAgent, model_path
+from ai.replay import Recorder, decode, encode, replay, verify
+from ai.scripted_bots import BOT_TYPES
+from client.app import App
+from server import live_training
+from server.multiplayer_rooms import PartyManager, Player
+from shared import config
+from shared.actions import Action
+from shared.engine import Engine
+
+
+@pytest.fixture(autouse=True)
+def data_dir(tmp_path, monkeypatch):
+    folder = tmp_path / "live_daten"
+    monkeypatch.setenv("KI_DATEN", str(folder))
+    monkeypatch.setattr(live_training, "REHEARSAL", 1)
+    return folder
+
+
+def bot_match(seed=1) -> dict:
+    """Ein kompletter Kampf zweier Bots als Aufzeichnung."""
+    engine, recorder = Engine(), Recorder()
+    left, right = BOT_TYPES["aggressiv"](seed=seed), BOT_TYPES["reaktiv"](seed=seed + 1)
+    while not engine.is_over:
+        actions = (left.choose_action(engine, 0), right.choose_action(engine, 1))
+        recorder.add(*actions)
+        events = engine.step(*actions)
+        left.on_events(events, engine)
+        right.on_events(events, engine)
+    return recorder.record(engine, "ki:champion")
+
+
+class FakePlayer(Player):
+    def __init__(self, name="HENRY"):
+        self.sent = []
+        super().__init__(self.sent.append)
+        self.name = name
+
+    def last(self, kind):
+        return next((m for m in reversed(self.sent) if m.get("type") == kind), None)
+
+
+# ------------------------------------------------------------------ Aufzeichnen und Prüfen
+def test_actions_are_stored_compactly():
+    actions = [Action.NONE] * 5 + [Action.JAB] + [Action.STEP_FORWARD] * 3
+    runs = encode(actions)
+    assert len(runs) == 3 and decode(runs) == actions
+    for broken in ([[99, 1]], [[0, -1]], [[0, 10**6]]):
+        with pytest.raises(ValueError):
+            decode(broken)
+
+
+def test_replay_reproduces_the_fight_and_rejects_fakes():
+    record = bot_match()
+    left, right = verify(record)                      # gleiches Ergebnis beim Nachspielen
+    assert len(left) == record["result"]["ticks"]
+    assert len(json.dumps(record)) < 20_000           # klein genug zum Verschicken
+    fake = {**record, "result": {**record["result"], "winner": 1 - record["result"]["winner"]}}
+    with pytest.raises(ValueError):
+        verify(fake)
+    with pytest.raises(ValueError):
+        verify({**record, "right": record["right"][:-3]})
+
+
+def test_champion_learns_from_both_boxers():
+    left, right = verify(bot_match())
+    agent = QAgent(seed=1)
+    engine, learned = replay(left, right, agent, reaction_ticks=14)
+    assert engine.is_over and learned > 50
+    assert agent.episodes == 2 and len(agent.q) > 20  # aus beiden Boxern gelernt
+
+
+# ------------------------------------------------------------------ Server sammelt Kämpfe
+def test_server_records_duels_for_the_training(data_dir):
+    manager = PartyManager(seed=1, training=True)
+    host, guest = FakePlayer("HENRY"), FakePlayer("MAX")
+    manager.handle(host, {"type": "create", "name": "HENRY"})
+    manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "MAX"})
+    party = next(iter(manager.parties.values()))
+    for _ in range(200):
+        manager.tick_all()
+    party.engine._finish(0, "KO", [])
+    manager.tick_all()
+    files = list((data_dir / "eingang").glob("*.json"))
+    assert len(files) == 1
+    record = json.loads(files[0].read_text(encoding="utf-8"))
+    assert record["source"] == "duel" and record["result"]["winner"] == 0
+    assert len(decode(record["left"])) == party.match.engine.tick_count
+
+
+def test_no_recording_without_training(data_dir):
+    manager = PartyManager(seed=2)
+    host, guest = FakePlayer("HENRY"), FakePlayer("MAX")
+    manager.handle(host, {"type": "create", "name": "HENRY"})
+    manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "MAX"})
+    next(iter(manager.parties.values())).engine._finish(0, "KO", [])
+    manager.tick_all()
+    assert not (data_dir / "eingang").exists()
+
+
+def test_games_can_send_fights_against_the_ai(data_dir):
+    manager = PartyManager(seed=3, training=True)
+    player = FakePlayer()
+    manager.handle(player, {"type": "match_record", "record": bot_match()})
+    assert player.last("match_saved")["ok"]
+    manager.handle(player, {"type": "match_record", "record": {**bot_match(), "source": "duel"}})
+    assert not player.last("match_saved")["ok"]       # nur Kämpfe gegen die KI dürfen kommen
+    for _ in range(6):
+        manager.handle(player, {"type": "match_record", "record": bot_match()})
+    assert len(list((data_dir / "eingang").glob("*.json"))) == 5   # höchstens 5 pro Verbindung
+
+
+# ------------------------------------------------------------------ Lern-Prozess
+@pytest.fixture
+def base_model(tmp_path):
+    path = tmp_path / "champion_repo.json"
+    QAgent(seed=4).save(path)
+    return path
+
+
+def test_trainer_learns_publishes_and_reverts(data_dir, base_model):
+    trainer = live_training.LiveTrainer(base_model)
+    info = live_training.champion_info()
+    assert info["version"] == 1 and (data_dir / "champion.json").exists()
+    assert live_training.submit(bot_match(1)) and live_training.submit(bot_match(2))
+    (data_dir / "eingang" / "kaputt.json").write_text("{kein json", encoding="utf-8")
+    assert trainer.work() == 2
+    info = live_training.champion_info()
+    assert info["learned"] == 2 and info["sources"] == {"ki": 2} and info["rejected"] == 1
+    assert info["waiting"] == 0
+    assert trainer.check(strength=0.50) == "veroeffentlicht"       # erste Prüfung
+    assert live_training.champion_info()["version"] == 2
+    published = QAgent.load(data_dir / "champion.json").to_dict()
+    trainer.agent.q["nur-im-arbeitsstand"] = {"NONE": 1.0}
+    assert trainer.check(strength=0.48) == "veroeffentlicht"       # im Rahmen des Zufalls
+    assert trainer.check(strength=0.45) == "behalten"              # etwas schlechter: abwarten
+    assert trainer.check(strength=0.30) == "zurueck"               # deutlich schlechter
+    assert trainer.agent.to_dict()["q"] == QAgent.load(data_dir / "champion.json").to_dict()["q"]
+    assert live_training.champion_info()["strength"] == 0.5
+    assert published != QAgent.load(data_dir / "champion.json").to_dict()
+
+
+def test_trainer_keeps_its_state_and_restarts_with_a_new_repo_model(data_dir, base_model):
+    trainer = live_training.LiveTrainer(base_model)
+    live_training.submit(bot_match())
+    trainer.work()
+    trainer.check(strength=0.6)
+    again = live_training.LiveTrainer(base_model)                  # Neustart (z. B. Deploy)
+    assert again.info["version"] == 2 and again.info["learned"] == 1
+    new = QAgent(seed=99)
+    new.q["neu-trainiert"] = {"JAB": 1.0}
+    new.save(base_model)                                           # neuer Champion gepusht
+    fresh = live_training.LiveTrainer(base_model)
+    assert fresh.info["version"] == 3 and fresh.info["learned"] == 0
+
+
+def test_served_champion_falls_back_to_the_repo_model(data_dir):
+    QAgent(seed=5).save(model_path("champion"))                    # Modell aus dem Repository
+    assert live_training.champion_bytes() == model_path("champion").read_bytes()
+
+
+# ------------------------------------------------------------------ Spiel
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.setitem(os.environ, "SDL_VIDEODRIVER", "dummy")
+    pygame.init()
+    pygame.display.set_mode((320, 180))
+    application = App()
+    application.use_server = False
+    return application
+
+
+def finish_fight(app, monkeypatch):
+    from client import champion_sync
+    from client.scenes.fight_scene import FightScene
+    sent = []
+    monkeypatch.setattr(champion_sync, "share_match", lambda record, *a, **k: sent.append(record))
+    fight = FightScene(app)
+    fight.engine = Engine(intro_ticks=0, break_ticks=0)
+    for _ in range(30):
+        fight._step_engine()
+    fight.engine._finish(1, "KO", [])
+    fight._finish_match()
+    fight.ai.close()
+    return fight, sent
+
+
+def test_fight_against_the_ai_is_shared(app, monkeypatch):
+    app.share_matches, app.difficulty = True, "profi"
+    fight, sent = finish_fight(app, monkeypatch)
+    assert len(sent) == 1 and sent[0]["source"] == "ki:profi"
+    assert len(decode(sent[0]["left"])) == 30
+    app.settings.share_fights = False                              # in den Einstellungen aus
+    assert finish_fight(app, monkeypatch)[1] == []
+
+
+def test_settings_row_switches_sharing(app):
+    from client.scenes.settings_scene import SettingsScene
+    scene = SettingsScene(app, selected=SettingsScene.ROWS.index("share"))
+    assert scene.value_text("share") == "< AN >"
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, unicode="", mod=0))
+    assert app.settings.share_fights is False
+
+
+# ------------------------------------------------------------------ über den echten Server
+@pytest.fixture
+def training_server(data_dir):
+    from server.multiplayer_server import serve
+    loop = asyncio.new_event_loop()
+    ready, holder = threading.Event(), {}
+
+    async def main():
+        holder["stop"] = asyncio.Event()
+        started = asyncio.Event()
+        task = asyncio.create_task(serve("127.0.0.1", 0, ready=started, stop=holder["stop"], training=True))
+        await started.wait()
+        ready.set()
+        await task
+
+    thread = threading.Thread(target=lambda: loop.run_until_complete(main()), daemon=True)
+    thread.start()
+    assert ready.wait(5)
+    yield f"127.0.0.1:{serve.port}"
+    loop.call_soon_threadsafe(holder["stop"].set)
+    thread.join(5)
+
+
+def test_game_shares_a_fight_over_the_network(training_server, data_dir):
+    from client.champion_sync import _send
+    assert _send(bot_match(), training_server)
+    assert len(list((data_dir / "eingang").glob("*.json"))) == 1
+
+
+def test_exe_downloads_a_newer_champion(training_server, data_dir, base_model):
+    from client.champion_sync import ChampionSync, local_version
+    trainer = live_training.LiveTrainer(base_model)
+    trainer.agent.q["vom-server"] = {"NONE": 2.0}
+    trainer.check(strength=0.7)                                    # Version 2 veröffentlicht
+    sync = ChampionSync(training_server, start=False)
+    sync.run()
+    assert sync.updated and sync.version == 2 == local_version()
+    assert "vom-server" in QAgent.load(model_path("champion")).q
+    again = ChampionSync(training_server, start=False)
+    again.run()
+    assert not again.updated                                       # schon aktuell
+
+
+def test_website_shows_the_champion_training():
+    from server.website import render_page
+    page = render_page()
+    assert 'id="champion-area"' in page and "showChampion" in page
+    stats = PartyManager(training=True).live_stats()
+    assert stats["champion"]["training"] is True

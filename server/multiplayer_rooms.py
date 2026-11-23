@@ -21,6 +21,7 @@ import random
 import time
 from dataclasses import dataclass
 
+from ai.replay import Recorder
 from shared import config, netplay, player_colors
 from shared.actions import Action
 from shared.engine import Engine
@@ -65,6 +66,7 @@ class Match:
         self.code = code                  # Party- oder Turnier-Code (für die Webseite)
         self.info = dict(info)            # z. B. {"mode": "tournament", "round": "FINALE"}
         self.names = [p.name for p in players]   # bleiben stehen, auch wenn jemand geht
+        self.recorder = Recorder()        # Eingaben beider Boxer (für das Champion-Training)
         self.colors = list(player_colors.resolve(players[0].color, players[1].color))
         self.spectators: list[Player] = []        # Zuschauer (z. B. Ausgeschiedene im Turnier)
         self.engine = Engine()
@@ -82,6 +84,7 @@ class Match:
             return
         engine = self.engine
         actions = [self.inputs[i].next_action(engine.fighters[i].can_act) for i in (0, 1)]
+        self.recorder.add(*actions)
         events = engine.step(*actions)
         message = netplay.snapshot(engine, events)
         for player in self.players:
@@ -435,7 +438,8 @@ class Tournament:
 class PartyManager:
     """Verwaltet alle Partys und Turniere und verarbeitet die Nachrichten der Spieler."""
 
-    def __init__(self, seed: int | None = None):
+    def __init__(self, seed: int | None = None, training: bool = False):
+        self.training = training      # Kämpfe für das Champion-Training sammeln?
         self.parties: dict[str, Party] = {}
         self.tournaments: dict[str, Tournament] = {}
         self.connected: set[Player] = set()
@@ -462,7 +466,11 @@ class PartyManager:
         self.remember(match)
 
     def remember(self, match: Match) -> None:
-        """Kampf in den Verlauf der Webseite schreiben (und für die Grafiken mitzählen)."""
+        """Kampf in den Verlauf der Webseite schreiben (und für die Grafiken mitzählen).
+        Zu Ende geboxte Kämpfe gehen außerdem an das Champion-Training."""
+        if self.training and match.forfeit_winner is None and match.engine.is_over:
+            from server import live_training
+            live_training.submit(match.recorder.record(match.engine, match.info.get("mode", "duel")))
         summary = match.summary()
         self.history = ([summary] + self.history)[:HISTORY_SIZE]
         reason = "KO" if summary["reason"] in ("KO", "DOPPEL-KO") else summary["reason"]
@@ -505,7 +513,7 @@ class PartyManager:
             "start_tournament": self._start_tournament, "press": self._press,
             "release": self._release, "release_all": self._release_all,
             "rematch": self._rematch, "leave": self._leave, "kick": self._kick,
-            "watch": self._watch, "unwatch": self._unwatch,
+            "watch": self._watch, "unwatch": self._unwatch, "match_record": self._match_record,
         }.get(kind)
         if handler is None:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
@@ -665,6 +673,19 @@ class PartyManager:
     def _unwatch(self, player: Player, message: dict) -> None:
         stop_watching(player)
 
+    def _match_record(self, player: Player, message: dict) -> None:
+        """Ein Spiel schickt einen Kampf gegen die KI fürs Champion-Training.
+        Geprüft wird er erst beim Nachspielen im Lern-Prozess (ai/replay.verify)."""
+        record = message.get("record")
+        sent = getattr(player, "records_sent", 0)
+        accepted = (self.training and isinstance(record, dict) and sent < 5
+                    and str(record.get("source", "")).startswith("ki:"))
+        if accepted:
+            from server import live_training
+            accepted = live_training.submit(record)
+            player.records_sent = sent + 1
+        player.send({"type": "match_saved", "ok": bool(accepted)})
+
     def _kick(self, player: Player, message: dict) -> None:
         """Der Ersteller entfernt jemanden: im Turnier vor dem Start, im Duell nach dem Kampf.
         Der Name kommt auf eine Sperrliste, damit er nicht sofort wieder beitritt."""
@@ -769,9 +790,16 @@ class PartyManager:
             "history": self.history,
             "tournament_history": self.tournament_history,
             "timeline": self.timeline,
+            "champion": self._champion(),
             "outcomes": self.outcomes,
             "leaders": self.leaders(),
         }
+
+    def _champion(self) -> dict:
+        from server import live_training
+        info = live_training.champion_info()
+        return {key: info.get(key) for key in ("version", "learned", "strength", "sources", "waiting",
+                                               "updated")} | {"training": self.training}
 
     def live_matches(self) -> list[dict]:
         """Alle Kämpfe, die gerade laufen (Duelle und Turnierkämpfe)."""

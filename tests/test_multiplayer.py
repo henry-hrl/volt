@@ -661,6 +661,8 @@ def test_server_url_picks_secure_connection_for_hosters():
     assert netplay.server_url("https://volt.onrender.com/", 8766) == "wss://volt.onrender.com:443"
     assert netplay.server_url("wss://boxen.example.org", 8766) == "wss://boxen.example.org:443"
     assert netplay.server_url("boxen.example.org:443", 8766) == "wss://boxen.example.org:443"
+    assert netplay.server_url("faint-forge.hostedbyfps.com", 8766) == "wss://faint-forge.hostedbyfps.com:443"
+    assert netplay.http_url("faint-forge.hostedbyfps.com", "/api/version", 8766) ==         "https://faint-forge.hostedbyfps.com/api/version"
 
 
 def test_server_answers_plain_web_requests(server_address):
@@ -688,7 +690,10 @@ def test_server_starts_without_game_libraries():
 def test_port_comes_from_environment(monkeypatch):
     from server.multiplayer_server import read_arguments
     monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("SERVER_PORT", raising=False)
     assert read_arguments([]).port == config.MULTIPLAYER_PORT
+    monkeypatch.setenv("SERVER_PORT", "25565")      # so macht es fps.ms
+    assert read_arguments([]).port == 25565
     monkeypatch.setenv("PORT", "10000")              # so macht es Render
     args = read_arguments([])
     assert args.port == 10000 and args.host == "0.0.0.0"

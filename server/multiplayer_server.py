@@ -175,13 +175,14 @@ def local_addresses() -> list[str]:
 
 
 def read_arguments(argv: list[str] | None = None) -> argparse.Namespace:
-    """Liest Adresse und Port. Hoster wie Render geben den Port in der Umgebungsvariable
-    PORT vor; ohne sie gilt der Standard-Port aus config.py."""
+    """Liest Adresse und Port. Hoster geben den Port in einer Umgebungsvariable vor:
+    Render in PORT, fps.ms in SERVER_PORT. Ohne beide gilt der Standard-Port aus config.py."""
     parser = argparse.ArgumentParser(description="Mehrspieler-Server für KI im Ring")
     parser.add_argument("--host", default=config.MULTIPLAYER_BIND,
                         help="Adresse, auf der der Server lauscht (0.0.0.0 = alle)")
     parser.add_argument("--port", type=int,
-                        default=int(os.environ.get("PORT", config.MULTIPLAYER_PORT)))
+                        default=int(os.environ.get("PORT") or os.environ.get("SERVER_PORT")
+                                    or config.MULTIPLAYER_PORT))
     return parser.parse_args(argv)
 
 
@@ -197,7 +198,8 @@ def main() -> None:
     for ip in local_addresses():
         print(f"    im selben Netzwerk: {ip}:{args.port}")
     print("  Über das Internet: Port im Router freigeben oder bei einem Hoster (z. B. Render)")
-    print("  starten – dort lautet die Adresse dann z. B. mein-server.onrender.com")
+    print("  starten – dort lautet die Adresse z. B. mein-server.onrender.com oder")
+    print("  mein-server.hostedbyfps.com")
     print(f"  Webseite mit Live-Statistik: http://127.0.0.1:{args.port}/")
     print("  Beenden mit Strg+C")
     try:

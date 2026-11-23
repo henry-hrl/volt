@@ -173,6 +173,20 @@ selbst. Im kostenlosen Tarif legt Render den Server nach 15 Minuten ohne Besuche
 erste Verbinden danach dauert bis zu einer Minute (das Spiel wartet so lange). Alternativ liest
 Render die Datei `render.yaml` im Projekt (**New → Blueprint**) und trägt alles selbst ein.
 
+**Hosten bei fps.ms (GitHub-Deployment):**
+
+1. Container mit Python anlegen und das GitHub-Repository verbinden.
+2. **Deploy-Skript:** nichts ändern – das Standard-Skript holt den Code und installiert
+   `requirements.txt` nach `.local`.
+3. **Startup:** „App py file“ bleibt **`app.py`**. Diese Datei im Projekt startet den
+   Mehrspieler-Server; den Port nimmt er aus `SERVER_PORT` (gibt fps.ms vor), die Pakete findet er
+   in `.local`.
+4. Nach dem Deploy steht im Panel unter **Console** die **Public URL**, z. B.
+   `faint-forge.hostedbyfps.com`. Im Spiel unter **EINSTELLUNGEN → SERVER** genau diese Adresse
+   eintragen (ohne `https://`); das Spiel verbindet sich automatisch verschlüsselt (wss, Port 443).
+   Die Server-Prüfung zeigt sofort, ob es klappt. Im Browser zeigt dieselbe Adresse die Webseite.
+5. Bei jedem `git push` baut fps.ms neu (Verlauf und Statistik beginnen dann leer).
+
 **Die Webseite des Servers:** Öffnet man die Adresse des Servers im Browser (lokal
 `http://127.0.0.1:8766/`, bei Render `https://mein-server.onrender.com`), sieht man eine Seite im
 Look des Spiels – gleiche 16-Farben-Palette, gleiche Pixel-Schrift, im Hintergrund das **Publikum**
@@ -310,6 +324,7 @@ requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
 tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
 downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
 render.yaml              Vorlage zum Hosten des Mehrspieler-Servers bei Render
+app.py                   Startdatei für Hoster, die app.py starten (z. B. fps.ms)
   models/          gelernte Q-Tabellen: anfaenger.json, profi.json, champion.json
   models/profiles/ Vorhersage-Statistik pro Spielerprofil (nicht im Git)
   models/checkpoints/ Zwischenstände fürs Self-Play (nicht im Git)

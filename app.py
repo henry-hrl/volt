@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-for packages in sorted((ROOT / ".local").glob("lib/python*/site-packages")):
+# Linux (fps.ms): .local/lib/python3.x/site-packages  -  Windows: .local/Lib/site-packages
+LOCAL = ROOT / ".local"
+for packages in sorted(LOCAL.glob("lib/python*/site-packages")) + sorted(LOCAL.glob("Lib/site-packages")):
     site.addsitedir(str(packages))
 sys.path.insert(0, str(ROOT))
 

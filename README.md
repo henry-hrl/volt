@@ -405,7 +405,8 @@ Ergebnis stimmt – sonst wird er verworfen. Dann lernt der Champion aus **beide
 jede Situation so, wie er sie im Kampf sehen würde (Reaktionszeit, Taktik, Vorhersage), und
 bewertet per Q-Learning die Aktion, die der Mensch bzw. die KI wirklich gemacht hat
 (`ai/replay.py`). Nach jedem Kampf trainiert er zusätzlich kurz gegen die Bots, damit er nichts
-verlernt. Alle 20 Kämpfe wird geprüft (30 Kämpfe gegen jeden Bot): Nur wenn er nicht schlechter
+verlernt. Alle 20 Kämpfe wird geprüft (40 Kämpfe gegen jeden Bot, **reproduzierbar**: jeder
+Prüfkampf hat einen festen Zufallsstart, dasselbe Modell bekommt immer denselben Wert): Nur wenn er nicht schlechter
 geworden ist, wird der neue Stand **veröffentlicht**; deutlich schlechter → zurück zum letzten
 guten Stand (`server/live_training.py`).
 
@@ -431,7 +432,8 @@ Trainings und die Kämpfe, die noch gelernt werden müssen (`server/champion_sto
   - **Lokal:** die Adresse in die Datei **`champion_db.txt`** im Projektordner schreiben (steht in
     `.gitignore`).
 - **Lokal trainieren:** `train.bat` → Champion → **Weitertrainieren** holt den aktuellen Champion
-  aus der Datenbank, trainiert und legt das Ergebnis dort ab – **nur wenn es nicht schlechter ist**
+  aus der Datenbank, lernt zuerst alle aufgezeichneten Kämpfe, die in ihm noch nicht stecken
+  (Duelle, Turniere, Kämpfe gegen die KI), trainiert dann gegen die Bots und legt das Ergebnis dort ab – **nur wenn es nicht schlechter ist**
   (gleiche Prüfung wie auf dem Server). Auch „Neu anfangen“ legt das Ergebnis nur ab, wenn es
   besser ist. Der Server übernimmt eine neuere Version beim nächsten Durchgang von selbst.
 - `python -m tools.push_champion` legt den lokalen Champion direkt in die Datenbank (wenn er nicht

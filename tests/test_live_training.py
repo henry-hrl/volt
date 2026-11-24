@@ -148,7 +148,8 @@ def test_trainer_learns_publishes_and_reverts(data_dir, base_model):
     assert trainer.check(strength=0.45) == "behalten"              # etwas schlechter: abwarten
     assert trainer.check(strength=0.30) == "zurueck"               # deutlich schlechter
     assert trainer.agent.to_dict()["q"] == QAgent.load(data_dir / "champion.json").to_dict()["q"]
-    assert live_training.champion_info()["strength"] == 0.5
+    status = live_training.get_store().status()
+    assert status["strength"] == 0.48 and status["bar"] == 0.5      # echte Stärke vs. Latte
     assert published != QAgent.load(data_dir / "champion.json").to_dict()
 
 
@@ -328,3 +329,50 @@ def test_server_and_local_training_share_the_champion(tmp_path, base_model):
 def test_without_database_local_training_changes_nothing():
     assert live_training.load_for_training() is None
     assert live_training.publish_local(QAgent(seed=1)) == ""
+
+
+# ------------------------------------------------------------------ Messung und Nachlernen
+def test_strength_measurement_is_reproducible():
+    from server.trainer import check_strength
+    agent = QAgent(seed=3)
+    first = check_strength(agent, 14, matches=2)
+    agent.rng.random()                                               # Zufall läuft weiter ...
+    assert check_strength(agent, 14, matches=2) == first             # ... Messung bleibt gleich
+
+
+def test_old_lucky_bar_is_measured_again(tmp_path, base_model, monkeypatch):
+    from server import trainer as trainer_module
+    store = sqlite_store(tmp_path / "champion.db")
+    store.publish(json.dumps(QAgent(seed=2).to_dict()), {"strength": 0.84}, "lokal")   # alter Glückswert
+    monkeypatch.setattr(trainer_module, "check_strength", lambda agent, reaction, matches=0: 0.61)
+    server = live_training.LiveTrainer(base_model, store=store)
+    status = store.status()
+    assert status["strength"] == 0.61 and status["bar"] == 0.61 and status["measure"] == 2
+    assert server.check(strength=0.60) == "veroeffentlicht"          # jetzt wieder erreichbar
+
+
+def test_local_training_learns_the_recorded_fights(tmp_path, base_model):
+    store = sqlite_store(tmp_path / "champion.db")
+    server = live_training.LiveTrainer(base_model, store=store)
+    for seed in (1, 2, 3):
+        store.add_fight(bot_match(seed))
+    server.work()                                                    # Server lernt sie ...
+    assert store.status().get("fights_until", 0) == 0                # ... hat aber nichts veröffentlicht
+    agent = live_training.load_for_training(store)
+    before = json.dumps(agent.to_dict()["q"], sort_keys=True)
+    count, until = live_training.learn_recorded_fights(agent, store)
+    assert count == 3 and until == 3
+    assert json.dumps(agent.to_dict()["q"], sort_keys=True) != before
+    live_training.publish_local(agent, store, strength=0.9, fights_until=until)
+    assert store.status()["fights_until"] == 3
+    assert live_training.learn_recorded_fights(agent, store) == (0, 3)   # nichts doppelt
+
+
+def test_server_relearns_fights_after_adopting_a_local_version(tmp_path, base_model):
+    store = sqlite_store(tmp_path / "champion.db")
+    server = live_training.LiveTrainer(base_model, store=store)
+    store.add_fight(bot_match(4))
+    server.work()                                                    # gelernt, nicht veröffentlicht
+    live_training.publish_local(QAgent(seed=7), store, strength=0.9) # lokal: ohne diesen Kampf
+    server.work()
+    assert server.version == 2 and server.max_fight == 1             # Kampf wieder nachgelernt

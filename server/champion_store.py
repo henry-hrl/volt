@@ -87,6 +87,10 @@ class Store:
     def done(self, ids) -> None: ...
     def waiting(self) -> int: ...
 
+    def fights_after(self, fight_id: int, limit: int = KEEP_LEARNED) -> list[tuple[object, str]]:
+        """Alle gespeicherten Kämpfe (auch schon gelernte) mit größerer Nummer."""
+        return []
+
 
 # ------------------------------------------------------------------ Dateien
 class FileStore(Store):
@@ -292,6 +296,12 @@ class SqlStore(Store):
         with self._cursor() as cursor:
             cursor.execute(self._sql("SELECT COUNT(*) FROM kaempfe WHERE gelernt = 0"))
             return int(cursor.fetchone()[0])
+
+    def fights_after(self, fight_id: int, limit: int = KEEP_LEARNED) -> list[tuple[object, str]]:
+        with self._cursor() as cursor:
+            cursor.execute(self._sql("SELECT id, aufzeichnung FROM kaempfe WHERE gelernt = 1 AND id > ? "
+                                     "ORDER BY id LIMIT ?"), (int(fight_id), int(limit)))
+            return [(row[0], row[1]) for row in cursor.fetchall()]
 
 
 def mysql_store(url: str, prefix: str = "") -> SqlStore:

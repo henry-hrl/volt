@@ -54,7 +54,8 @@ BOT_SHARE_IN_SELF_PLAY = 0.3                 # im Self-Play manchmal gegen Bots 
 PRINT_EVERY = 100
 ADAPTIVE_WINDOW = 80                         # so viele letzte Kämpfe pro Bot zählen für "adaptiv"
 BEST_CHECK_EVERY = 1000                      # so oft wird bei "keep_best" geprüft
-BEST_CHECK_MATCHES = 16                      # Kämpfe pro Bot bei dieser Prüfung
+BEST_CHECK_MATCHES = 40                      # Kämpfe pro Bot bei dieser Prüfung (reproduzierbar)
+STRENGTH_MEASURE = 2                         # Version des Messverfahrens (2 = feste Zufallsstarts)
 BEST_CHECK_SEED = 50_000                     # andere Kämpfe als bei der Schlussprüfung
 CSV_FIELDS = ["episode", "phase", "gegner", "ergebnis", "grund", "belohnung", "ticks", "epsilon",
               "zustaende"]
@@ -217,9 +218,13 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
         shared = live_training.load_for_training()
         if shared is not None:
             print(f"Champion aus der Datenbank geladen: {shared.episodes} Kämpfe, {len(shared.q)} Zustände")
+    fights_until = 0
     if shared is not None:
         agent = shared
         total = total or plan["continue_episodes"]
+        # Erst aus den aufgezeichneten Kämpfen lernen (Menschen und KI), dann gegen die Bots
+        learned, fights_until = live_training.learn_recorded_fights(agent)
+        print(f"Aus {learned} aufgezeichneten Kämpfen gelernt (Duelle, Turniere, Kämpfe gegen die KI)")
     elif continue_training and model_path(stufe).exists():
         agent = QAgent.load(model_path(stufe))
         print(f"'{stufe}' geladen: {agent.episodes} Kämpfe, {len(agent.q)} Zustände")
@@ -283,7 +288,7 @@ def train(stufe: str, total: int | None = None, continue_training: bool = False,
     if stufe == "champion":
         # Mit Datenbank: Ergebnis dort ablegen, wenn es nicht schlechter ist als der gemeinsame Champion
         from server import live_training
-        message = live_training.publish_local(agent)
+        message = live_training.publish_local(agent, fights_until=fights_until)
         if message:
             print(message)
             summary["datenbank"] = message

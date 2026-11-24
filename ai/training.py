@@ -58,12 +58,19 @@ def train_against(agent: QAgent, opponent_name: str, episodes: int, epsilon: flo
 
 def evaluate(agent: QAgent, opponent_name: str, episodes: int = 50, seed: int = 10_000,
              reaction_ticks: int = 8) -> float:
-    """Siegquote OHNE Lernen und OHNE Zufall (epsilon = 0) – wie gut ist die KI wirklich?"""
+    """Siegquote OHNE Lernen und OHNE Zufall (epsilon = 0) – wie gut ist die KI wirklich?
+
+    Reproduzierbar: Jeder Prüfkampf bekommt einen festen Zufallsstart (die Reaktionszeit der KI
+    schwankt sonst zufällig). Dasselbe Modell bekommt so immer dasselbe Ergebnis – nur dann kann
+    man zwei Modelle fair vergleichen."""
+    saved = agent.rng.getstate()
     brain = Brain(agent, epsilon=0.0, reaction_ticks=reaction_ticks, learning=False)
     wins = 0
     for episode in range(episodes):
+        agent.rng.seed(seed + episode)
         engine = play_match(BOT_TYPES[opponent_name](seed=seed + episode), brain)
         wins += engine.winner == 1
+    agent.rng.setstate(saved)            # das Training danach läuft unverändert weiter
     return wins / episodes
 
 

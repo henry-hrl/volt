@@ -127,6 +127,8 @@ def test_server_runs_the_fight_from_key_presses():
     manager.tick_all()
     assert party.engine.fighters[0].state is FighterState.JAB_STARTUP
     assert party.engine.fighters[1].state is FighterState.BLOCK
+    for _ in range(config.SNAPSHOT_EVERY - 1):                    # Zustand geht alle N Ticks raus
+        manager.tick_all()
     assert host.last("state")["f"][0][3] == "JAB_STARTUP"      # beide bekommen denselben Zustand
     assert host.last("state") == guest.last("state")
     manager.handle(guest, {"type": "release", "action": "BLOCK"})
@@ -696,3 +698,26 @@ def test_port_comes_from_environment(monkeypatch):
     args = read_arguments([])
     assert args.port == 25565 and args.host == "0.0.0.0"
     assert read_arguments(["--port", "9000"]).port == 9000
+
+
+def test_states_go_out_every_second_tick_without_losing_events():
+    """30 Zustände pro Sekunde statt 60 – Ereignisse (Treffer) werden gesammelt mitgeschickt,
+    K.O. sofort."""
+    from shared.engine import EventKind, GameEvent
+    manager = PartyManager(seed=9)
+    host, guest = party_of_two(manager)
+    match = manager.parties[host.last("party")["code"]].match
+    before = sum(m["type"] == "state" for m in host.sent)
+    for _ in range(60):
+        manager.tick_all()
+    sent = sum(m["type"] == "state" for m in host.sent) - before
+    assert sent == 60 // config.SNAPSHOT_EVERY
+    match.pending_events.append(GameEvent(EventKind.HIT, 0, 1))     # Treffer im ausgelassenen Tick
+    manager.tick_all()
+    manager.tick_all()
+    hits = [e for m in host.sent if m["type"] == "state" for e in m["ev"] if e[0] == "HIT"]
+    assert hits                                                      # kommt mit dem nächsten Zustand
+    match.engine._finish(0, "KO", [])
+    count = len(host.sent)
+    manager.tick_all()
+    assert len(host.sent) == count + 1 and "stats" in host.sent[-1]  # Ende sofort, nie ausgelassen

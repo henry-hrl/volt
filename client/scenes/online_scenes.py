@@ -14,6 +14,8 @@ Die Szene schickt nur Tastendrücke und zeichnet den Zustand, den der Server sch
 
 from __future__ import annotations
 
+import time
+
 import pygame
 
 from client import audio, clipboard, mouse
@@ -1079,6 +1081,7 @@ class OnlineFightScene(FightScene):
         self.notice_ticks = 0
         self.notice_to_bracket = False       # nach der Meldung zurück zum Turnierbaum?
         self.opponent_wants_rematch = False  # kam schon während des K.O.-Bildschirms an
+        self.ping_ms: float | None = None    # Weg zum Server und zurück (gemessen, geglättet)
         self.left_bot = None
 
     @property
@@ -1092,9 +1095,10 @@ class OnlineFightScene(FightScene):
 
     @property
     def status_text(self) -> str:
+        ping = f" - PING {self.ping_ms:.0f} MS" if self.ping_ms is not None else ""
         if self.tournament:
-            return f"ONLINE - TURNIER {self.code} - {self.round_name}".rstrip(" -")
-        return f"ONLINE - PARTY {self.code}"
+            return f"ONLINE - TURNIER {self.code} - {self.round_name}".rstrip(" -") + ping
+        return f"ONLINE - PARTY {self.code}{ping}"
 
     # ----------------------------------------------------------- Eingaben
     def _action_for(self, key: int) -> Action | None:
@@ -1138,6 +1142,8 @@ class OnlineFightScene(FightScene):
             if self.notice_ticks <= 0:
                 self._leave_after_notice()
             return
+        if self.tick % config.TICKS_PER_SECOND == 1:      # einmal pro Sekunde den Ping messen
+            self.client.send({"type": "ping", "t": time.perf_counter()})
         while (message := _next_message(self.client)) is not None:
             self._handle_message(message)
             if self.next_scene is not None:
@@ -1165,6 +1171,11 @@ class OnlineFightScene(FightScene):
             play_sounds(events)
             if any(e.kind is EventKind.ROUND_START for e in events):
                 self.fight_banner = FIGHT_BANNER_TICKS
+        elif kind == "pong":
+            sent = message.get("t")
+            if isinstance(sent, (int, float)):
+                measured = (time.perf_counter() - sent) * 1000
+                self.ping_ms = measured if self.ping_ms is None else 0.7 * self.ping_ms + 0.3 * measured
         elif kind == "tournament":
             self.tournament = message                    # Stand für später merken
         elif kind == "forfeit_win":
@@ -1177,6 +1188,8 @@ class OnlineFightScene(FightScene):
             self._show_notice(REMATCH_DECLINED if self.engine.is_over
                               else "DER GEGNER HAT DIE PARTY VERLASSEN")
         elif kind == "error":
+            if message.get("message") == "Unbekannte Nachricht":
+                return                                   # älterer Server kennt "ping" nicht
             self._show_notice(message.get("message", "FEHLER").upper())
 
     def _show_notice(self, text: str, to_bracket: bool = False) -> None:

@@ -190,6 +190,7 @@ PAGE = r"""<!doctype html>
   <div class="meta">
     <div class="status" id="status"><span class="lamp"></span><span class="px" data-scale="2" id="status-text">Verbinde ...</span></div>
     <div><span class="px" data-scale="2" data-color="grey" id="uptime">Online seit -</span></div>
+    <div><span class="px" data-scale="2" data-color="grey" id="timing">Takt -</span></div>
     <a class="mini-button" href="/download" id="download-link" hidden>
       <span class="px" data-scale="2" data-color="black">Spiel laden</span>
       <span class="px" data-scale="2" data-color="black" id="download-info">Windows</span>
@@ -773,6 +774,14 @@ function show(stats) {
   const running = stats.tournaments_running;
   setText(document.getElementById("tournaments-sub"), running + (running === 1 ? " läuft gerade" : " laufen gerade"));
   setText(document.getElementById("uptime"), "Online seit " + uptime(stats.uptime_seconds));
+  // Schafft der Server seinen 60-Hz-Takt? (max. Verspätung eines Ticks in den letzten 10 s)
+  const timing = stats.server_timing || {};
+  const late = timing.late_max_ms || 0;
+  const timingEl = document.getElementById("timing");
+  timingEl.dataset.color = late > 50 ? "red" : late > 20 ? "orange" : "green";
+  timingEl.dataset.shown = "";
+  setText(timingEl, "Takt " + (late > 50 ? "verzögert" : "pünktlich") + " (max " + Math.round(late) + " ms) - CPU "
+          + (timing.cpu_percent || 0) + "%");
   timeline = (stats.timeline || []).concat([{time: "Jetzt", players: stats.players_online, fights: stats.matches_running}]);
   spark(document.getElementById("spark-players"), timeline.map(p => p.players), COLORS.yellow);
   spark(document.getElementById("spark-fights"), timeline.map(p => p.fights), COLORS.yellow);

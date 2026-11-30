@@ -94,40 +94,79 @@ def forget_info() -> None:
     _info = (0.0, {})
 
 
+_refresher = {"running": False}
+
+
+def start_info_refresher(interval: float = 10.0) -> None:
+    """Im Server-Prozess: Ein Hintergrund-Thread liest den Champion-Stand regelmäßig aus dem
+    Speicher (Datenbank!). Die Webseite bekommt dann nur noch den gemerkten Wert – so muss der
+    Kampf-Takt NIE auf die Datenbank warten (das hat vorher alle paar Sekunden geruckelt)."""
+    if _refresher["running"]:
+        return
+    state = _refresher
+    state["running"] = True
+
+    def loop() -> None:
+        while state["running"]:
+            try:
+                info = _read_info()
+                global _info
+                _info = (time.monotonic(), info)
+                if info["version"] and info["version"] != _model[0]:
+                    _load_model(info["version"])
+            except Exception as error:
+                log(f"Champion-Stand nicht lesbar: {error!r}")
+            time.sleep(interval)
+
+    threading.Thread(target=loop, name="champion-stand", daemon=True).start()
+
+
 def champion_info() -> dict:
     """Stand des Champion-Trainings (für die Webseite und die Update-Prüfung der Spiele)."""
     global _info
+    if _refresher["running"]:                 # Server: nur der gemerkte Wert, nie warten
+        return _info[1] or {"version": 0, "learned": 0, "waiting": 0, "storage": "wird geladen"}
     if time.monotonic() - _info[0] < INFO_SECONDS and _info[1].get("_key") == str(data_dir()):
         return _info[1]
+    _info = (time.monotonic(), _read_info())
+    return _info[1]
+
+
+def _read_info() -> dict:
     try:
         store = get_store()
         status, waiting, kind = store.status(), store.waiting(), store.kind
     except Exception:
         status, waiting, kind = {}, 0, "nicht erreichbar"
-    info = {"version": int(status.get("version") or 0), "learned": status.get("learned", 0),
+    return {"version": int(status.get("version") or 0), "learned": status.get("learned", 0),
             "rejected": status.get("rejected", 0), "strength": status.get("strength"),
             "sources": status.get("sources", {}), "updated": status.get("updated"),
             "source": status.get("source"), "waiting": waiting, "storage": kind, "_key": str(data_dir())}
-    _info = (time.monotonic(), info)
-    return info
 
 
 _model: tuple[int, bytes] = (-1, b"")
 
 
+def _load_model(version: int) -> None:
+    global _model
+    text = get_store().model()
+    if text:
+        _model = (version, text.encode("utf-8"))
+
+
 def champion_bytes() -> bytes:
     """Der veröffentlichte Champion – oder der aus dem Repository, falls noch keiner da ist."""
-    global _model
-    try:
-        version = champion_info()["version"]
-        if version and version == _model[0]:
-            return _model[1]
-        text = get_store().model()
-        if text:
-            _model = (version, text.encode("utf-8"))
-            return _model[1]
-    except Exception:
-        pass
+    if _model[1] and (_refresher["running"] or _model[0] == champion_info()["version"]):
+        return _model[1]
+    if not _refresher["running"]:            # (im Server holt das der Hintergrund-Thread)
+        try:
+            version = champion_info()["version"]
+            if version:
+                _load_model(version)
+                if _model[1]:
+                    return _model[1]
+        except Exception:
+            pass
     try:
         return model_path(STUFE).read_bytes()
     except OSError:
@@ -136,9 +175,12 @@ def champion_bytes() -> bytes:
 
 # ------------------------------------------------------------------ Lern-Prozess
 class LiveTrainer:
-    def __init__(self, base_model: Path | None = None, store: Store | None = None):
+    def __init__(self, base_model: Path | None = None, store: Store | None = None, busy=None):
         from server.trainer import Trainer
         self.max_fight = 0                # höchste Kampf-Nummer, die in diesem Stand steckt
+        # Zahl der gerade laufenden Kämpfe (vom Server). Solange gekämpft wird, pausiert das
+        # Training: Es soll den Kämpfen keine Rechenzeit wegnehmen.
+        self.busy = busy
         self.store = store or get_store()
         self.base_model = base_model or model_path(STUFE)
         self.reaction = config.DIFFICULTIES[STUFE]["reaction_ticks"]
@@ -243,15 +285,34 @@ class LiveTrainer:
         sources = self.status.setdefault("sources", {})
         sources[source] = sources.get(source, 0) + 1
         for _ in range(REHEARSAL):                      # Wiederholung gegen die Bots
+            if self.fighting():
+                break
             self.trainer.run_episode("adaptiv", _NoWriter())
         self.since_check += 1
         return True
 
+    def fighting(self) -> bool:
+        return self.busy is not None and self.busy.value > 0
+
+    def _measure(self) -> float | None:
+        """Stärke messen – Bot für Bot; beginnt dabei ein Kampf, wird abgebrochen (None)."""
+        from ai.scripted_bots import BOT_TYPES
+        from ai.training import evaluate
+        from server.trainer import BEST_CHECK_SEED
+        rates = []
+        for bot in BOT_TYPES:
+            if self.fighting():
+                return None
+            rates.append(evaluate(self.agent, bot, episodes=CHECK_MATCHES, seed=BEST_CHECK_SEED,
+                                  reaction_ticks=self.reaction))
+        return (sum(rates) / len(rates) + min(rates)) / 2
+
     def check(self, strength: float | None = None) -> str:
         """Prüfen und je nach Ergebnis veröffentlichen, behalten oder zurückgehen."""
-        from server.trainer import check_strength
         if strength is None:
-            strength = check_strength(self.agent, self.reaction, CHECK_MATCHES)
+            strength = self._measure()
+            if strength is None:
+                return "spaeter"              # es wird gekämpft: später prüfen
         best = self.status.get("bar", self.status.get("strength"))   # Latte: bester veröffentlichter Wert
         self.since_check = 0
         self.status["checks"] = self.status.get("checks", 0) + 1
@@ -276,23 +337,30 @@ class LiveTrainer:
 
     def work(self, limit: int = 50) -> int:
         """Ein Durchgang: neuere Version übernehmen, wartende Kämpfe lernen, bei Bedarf prüfen."""
+        if self.fighting():
+            return 0
         self._adopt_newer()
         fights = self.store.fights(limit)
-        done, learned = [], 0
+        done, processed = [], 0
         for fight_id, text in fights:
-            learned += self.learn_text(text)
+            if self.fighting():
+                break                                    # Rest lernen, wenn nicht mehr gekämpft wird
+            self.learn_text(text)
             done.append(fight_id)
+            processed += 1
             if isinstance(fight_id, int):
                 self.max_fight = max(self.max_fight, fight_id)
             if self.since_check >= CHECK_EVERY:
                 self.store.done(done)
                 done = []
                 self.check()
+        if self.since_check >= CHECK_EVERY and not self.fighting():
+            self.check()                                 # aufgeschobene Prüfung nachholen
         self.store.done(done)
         if fights and int(self.store.status().get("version") or 0) == self.version:
             self.store.set_status(self.status)        # Zähler sichern (Webseite)
         forget_info()
-        return len(fights)
+        return processed
 
     def run_forever(self, pause: float = 5.0) -> None:
         while True:
@@ -392,7 +460,7 @@ def log(text: str) -> None:
     print(f"[{stamp}] [Champion] {text}", flush=True)
 
 
-def run_worker() -> None:
+def run_worker(busy=None) -> None:
     """Einstieg des Lern-Prozesses (startet der Mehrspieler-Server)."""
     if hasattr(os, "nice"):
         try:
@@ -403,7 +471,7 @@ def run_worker() -> None:
     trainer.PRINT_EVERY = 10**9          # keine Fortschrittszeilen der Bot-Wiederholung
     while True:
         try:
-            LiveTrainer().run_forever()
+            LiveTrainer(busy=busy).run_forever()
         except Exception as error:        # z. B. Datenbank beim Start nicht erreichbar
             log(f"Champion-Training kann nicht starten: {error!r} – neuer Versuch in 60 s")
             time.sleep(60)
@@ -414,9 +482,11 @@ def storage_text() -> str:
     return f"Datenbank {describe(url)}" if url else f"Dateien in {data_dir()}"
 
 
-def start_worker():
-    """Startet den Lern-Prozess im Hintergrund (eigener Prozess = kein Ruckeln im Kampf)."""
+def start_worker(busy=None):
+    """Startet den Lern-Prozess im Hintergrund. 'busy' (multiprocessing.Value) = Zahl der
+    laufenden Kämpfe, die der Server laufend einträgt – dann pausiert das Training."""
     import multiprocessing
-    process = multiprocessing.Process(target=run_worker, name="champion-training", daemon=True)
+    process = multiprocessing.Process(target=run_worker, args=(busy,), name="champion-training",
+                                      daemon=True)
     process.start()
     return process

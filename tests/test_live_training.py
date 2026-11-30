@@ -376,3 +376,63 @@ def test_server_relearns_fights_after_adopting_a_local_version(tmp_path, base_mo
     live_training.publish_local(QAgent(seed=7), store, strength=0.9) # lokal: ohne diesen Kampf
     server.work()
     assert server.version == 2 and server.max_fight == 1             # Kampf wieder nachgelernt
+
+
+# ------------------------------------------------------------------ gegen Lags
+class Busy:
+    """Ersatz für multiprocessing.Value: Zahl der laufenden Kämpfe."""
+
+    def __init__(self, value=0):
+        self.value = value
+
+
+def test_training_pauses_while_people_fight(tmp_path, base_model):
+    store = sqlite_store(tmp_path / "champion.db")
+    busy = Busy(1)
+    trainer = live_training.LiveTrainer(base_model, store=store, busy=busy)
+    store.add_fight(bot_match(1))
+    assert trainer.work() == 0 and store.waiting() == 1          # es wird gekämpft: nichts tun
+    assert trainer.check() == "spaeter"                          # auch keine Prüfung
+    busy.value = 0
+    assert trainer.work() == 1 and store.waiting() == 0          # danach geht es weiter
+
+
+def test_website_never_waits_for_the_database(tmp_path, monkeypatch):
+    class SlowStore(live_training.FileStore):
+        def status(self):
+            time.sleep(0.5)                                        # z. B. Datenbank weit weg
+            return {"version": 3, "learned": 9}
+
+    slow = SlowStore(tmp_path / "x")
+    monkeypatch.setattr(live_training, "get_store", lambda: slow)
+    monkeypatch.setattr(live_training, "_refresher", {"running": False})
+    monkeypatch.setattr(live_training, "_info", (0.0, {}))
+    live_training.start_info_refresher(interval=0.1)
+    started = time.perf_counter()
+    for _ in range(20):
+        live_training.champion_info()                             # wie die Webseite jede Sekunde
+    assert time.perf_counter() - started < 0.05                    # nie auf die Datenbank warten
+    deadline = time.time() + 5
+    while live_training.champion_info().get("version") != 3 and time.time() < deadline:
+        time.sleep(0.05)
+    assert live_training.champion_info()["version"] == 3           # im Hintergrund nachgeladen
+    live_training._refresher["running"] = False                    # Hintergrund-Thread beenden
+    time.sleep(0.6)
+
+
+def test_ping_and_running_matches_and_timing():
+    from server.multiplayer_rooms import TickTiming
+    manager = PartyManager(seed=7)
+    player = FakePlayer()
+    manager.handle(player, {"type": "ping", "t": 12.5})
+    assert player.last("pong") == {"type": "pong", "t": 12.5}
+    assert manager.running_matches() == 0
+    host, guest = FakePlayer("A"), FakePlayer("B")
+    manager.handle(host, {"type": "create", "name": "A"})
+    manager.handle(guest, {"type": "join", "code": host.last("party")["code"], "name": "B"})
+    assert manager.running_matches() == 1
+    timing = TickTiming()
+    timing.started -= TickTiming.WINDOW                             # Fenster ist um
+    timing.record(0.12, 0.004)
+    assert timing.last["late_max_ms"] == 120.0 and timing.last["work_max_ms"] == 4.0
+    assert "server_timing" in manager.live_stats()

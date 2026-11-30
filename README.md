@@ -197,6 +197,19 @@ neben dem Namen. Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es a
 Verlauf und Zeitreihe liegen nur im Speicher: Startet der Server neu (z. B. nach einem
 Deploy), beginnen sie leer. Code: `server/website.py`.
 
+**Gegen Lags:**
+
+- Der Server rechnet jeden Kampf mit 60 Ticks pro Sekunde, schickt den Zustand aber nur
+  **30-mal pro Sekunde** (`config.SNAPSHOT_EVERY`). Treffer und andere Ereignisse werden gesammelt
+  mitgeschickt, K.O. und Rundenwechsel gehen sofort raus. Jeder Zustand wird nur einmal in Text
+  umgewandelt und direkt in die Leitungen geschrieben (keine Warteschlange pro Spieler).
+- Die Datenbank wird nie im Kampf-Takt gelesen (ein Hintergrund-Thread holt den Champion-Stand).
+- Das **Champion-Training pausiert, solange gekämpft wird**, und nimmt den Kämpfen keine Rechenzeit.
+- **Messen:** Im Online-Kampf steht unten rechts der **Ping** (Weg zum Server und zurück). Die
+  Webseite zeigt oben rechts den **Takt** des Servers (wie viele ms ein Tick höchstens zu spät
+  kam) und seine **CPU-Last**. Hoher Ping = Internet; „Takt verzögert“ oder CPU nahe 100 % = der
+  Server ist zu schwach. Lasttest auf einem PC: 20 gleichzeitige Kämpfe brauchen gut 40 % eines Kerns.
+
 **Wie es technisch funktioniert** (`server/multiplayer_rooms.py`, `shared/netplay.py`): Der Server
 rechnet jeden Kampf mit derselben Engine wie im Einzelspieler („server-autoritativ“). Die Spiele
 schicken nur Tastendrücke und bekommen 60-mal pro Sekunde den Spielzustand zurück. So sehen beide

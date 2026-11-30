@@ -29,6 +29,7 @@ import time
 
 import websockets
 
+from websockets.asyncio.server import broadcast
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
@@ -38,24 +39,23 @@ from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tourna
 from shared import config, netplay
 
 
+SEND_BUFFER_LIMIT = 64 * 1024   # so viel darf pro Spiel unterwegs sein, bevor Zwischenstände entfallen
+
+
 async def handle_connection(websocket, manager: PartyManager) -> None:
-    outbox: asyncio.Queue = asyncio.Queue()
-
-    def send(message: dict) -> None:
-        # Hängt ein Spiel hinterher, werden veraltete Zustände weggelassen – aber NIE der letzte
-        # Zustand eines Kampfs (der mit der Statistik): Ohne ihn bliebe das Spiel im Kampf
-        # hängen, käme nie zum Ergebnis und könnte keine Revanche wählen.
-        if netplay.may_skip(message) and outbox.qsize() > 60:
+    def write(text: str, skippable: bool) -> None:
+        """Direkt in die Leitung schreiben (ohne Warteschlange – das war bei vielen Spielern der
+        Flaschenhals). Hängt ein Spiel hinterher, entfallen veraltete Zwischenstände – aber NIE
+        der letzte Zustand eines Kampfs (sonst käme das Spiel nie zum Ergebnis)."""
+        transport = websocket.transport
+        if skippable and transport is not None and transport.get_write_buffer_size() > SEND_BUFFER_LIMIT:
             return
-        outbox.put_nowait(message)
+        broadcast([websocket], text)
 
-    async def writer() -> None:
-        while True:
-            await websocket.send(json.dumps(await outbox.get(), separators=(",", ":")))
-
-    player = Player(send)
+    player = Player(lambda message: write(json.dumps(message, separators=(",", ":")),
+                                          netplay.may_skip(message)))
+    player.send_state = lambda message, text: write(text, netplay.may_skip(message))
     manager.connect(player)
-    writer_task = asyncio.create_task(writer())
     try:
         async for text in websocket:
             try:
@@ -68,15 +68,22 @@ async def handle_connection(websocket, manager: PartyManager) -> None:
         pass
     finally:
         manager.drop(player)
-        writer_task.cancel()
 
 
-async def ticker(manager: PartyManager) -> None:
-    """Der Herzschlag des Servers: 60-mal pro Sekunde alle Partys weiterrechnen."""
+async def ticker(manager: PartyManager, busy=None) -> None:
+    """Der Herzschlag des Servers: 60-mal pro Sekunde alle Partys weiterrechnen.
+    Misst nebenbei, ob er pünktlich ist, und meldet dem Champion-Training (busy), wie viele
+    Kämpfe gerade laufen – solange gekämpft wird, pausiert das Training."""
     interval = 1.0 / config.TICKS_PER_SECOND
     next_time = time.monotonic()
+    ticks = 0
     while True:
+        started = time.monotonic()
         manager.tick_all()
+        manager.timing.record(started - next_time, time.monotonic() - started)
+        ticks += 1
+        if busy is not None and ticks % 15 == 0:
+            busy.value = manager.running_matches()
         next_time += interval
         delay = next_time - time.monotonic()
         if delay < -0.25:           # stark im Rückstand (z. B. PC war kurz eingefroren)
@@ -145,7 +152,7 @@ def _download_response(connection):
 
 async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLAYER_PORT,
                 ready: asyncio.Event | None = None, stop: asyncio.Event | None = None,
-                training: bool = False) -> None:
+                training: bool = False, busy=None) -> None:
     manager = PartyManager(training=training)
     serve.manager = manager
 
@@ -163,7 +170,7 @@ async def serve(host: str = config.MULTIPLAYER_BIND, port: int = config.MULTIPLA
                                 max_size=live_training.MAX_RECORD_BYTES + 4096,
                                 process_request=process_request) as server:
         serve.port = server.sockets[0].getsockname()[1]
-        tick_task = asyncio.create_task(ticker(manager))
+        tick_task = asyncio.create_task(ticker(manager, busy))
         if ready is not None:
             ready.set()
         try:
@@ -209,11 +216,15 @@ def main() -> None:
     print("  oder Port im Router freigeben")
     print(f"  Webseite mit Live-Statistik: http://127.0.0.1:{args.port}/")
     print("  Beenden mit Strg+C")
+    busy = None
     if not args.ohne_training:
-        live_training.start_worker()     # eigener Prozess: Champion lernt aus echten Kämpfen
-        print(f"  Champion-Training: an ({live_training.storage_text()})")
+        import multiprocessing
+        busy = multiprocessing.Value("i", 0)        # laufende Kämpfe -> Training pausiert
+        live_training.start_worker(busy)           # eigener Prozess: Champion lernt aus echten Kämpfen
+        live_training.start_info_refresher()       # Datenbank nur im Hintergrund lesen
+        print(f"  Champion-Training: an ({live_training.storage_text()}, pausiert während Kämpfen)")
     try:
-        asyncio.run(serve(args.host, args.port, training=not args.ohne_training))
+        asyncio.run(serve(args.host, args.port, training=not args.ohne_training, busy=busy))
     except KeyboardInterrupt:
         log("Server beendet.")
     except OSError as error:

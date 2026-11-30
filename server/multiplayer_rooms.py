@@ -17,11 +17,13 @@ Auch ein Turnier ist ein Automat:  WARTEN -> LÄUFT (Runde 1, 2, ...) -> BEENDET
 from __future__ import annotations
 
 import datetime
+import json
 import random
 import time
 from dataclasses import dataclass
 
 from ai.replay import Recorder
+from shared.engine import EventKind
 from shared import config, netplay, player_colors
 from shared.actions import Action
 from shared.engine import Engine
@@ -29,6 +31,8 @@ from shared.netplay import clean_name
 from shared.player_input import PlayerInput
 
 ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}
+# Diese Ereignisse gehen sofort raus (nicht erst mit dem nächsten Zustand)
+URGENT_EVENTS = {EventKind.KO, EventKind.ROUND_START, EventKind.ROUND_END, EventKind.MATCH_END}
 HISTORY_SIZE = 40          # so viele vergangene Kämpfe zeigt die Webseite im Verlauf
 TIMELINE_EVERY = 30        # Sekunden zwischen zwei Messpunkten für die Aktivitäts-Grafik
 TIMELINE_SIZE = 120        # 120 Punkte x 30 s = die letzte Stunde
@@ -39,6 +43,40 @@ TOURNAMENT_HISTORY_SIZE = 10
 def log(text: str) -> None:
     stamp = datetime.datetime.now().strftime("%H:%M:%S")
     print(f"[{stamp}] {text}", flush=True)
+
+
+class TickTiming:
+    """Misst, ob der Server seinen 60-Hz-Takt schafft: Wie viel zu spät kam ein Tick, wie lange
+    dauerte er? Alle 10 Sekunden ein Zwischenstand (Webseite), Warnung im Protokoll bei Rucklern."""
+
+    WINDOW = 10.0
+    WARN = 0.050          # mehr als 50 ms zu spät spürt man im Kampf
+
+    def __init__(self):
+        self.started = time.monotonic()
+        self.cpu_started = time.process_time()
+        self.count = 0
+        self.late_max = self.late_sum = self.work_max = 0.0
+        self.last = {"late_max_ms": 0.0, "late_avg_ms": 0.0, "work_max_ms": 0.0, "ticks": 0, "cpu_percent": 0}
+
+    def record(self, late: float, work: float) -> None:
+        self.count += 1
+        self.late_max, self.late_sum = max(self.late_max, late), self.late_sum + max(0.0, late)
+        self.work_max = max(self.work_max, work)
+        now = time.monotonic()
+        if now - self.started >= self.WINDOW:
+            cpu = time.process_time()
+            self.last = {"late_max_ms": round(self.late_max * 1000, 1),
+                         "late_avg_ms": round(self.late_sum / max(1, self.count) * 1000, 2),
+                         "work_max_ms": round(self.work_max * 1000, 1), "ticks": self.count,
+                         # Anteil eines Prozessorkerns, den der Server-Prozess gebraucht hat
+                         "cpu_percent": round(100 * (cpu - self.cpu_started) / (now - self.started))}
+            self.cpu_started = cpu
+            if self.late_max > self.WARN:
+                log(f"Server-Takt verzögert: bis zu {self.last['late_max_ms']} ms zu spät "
+                    f"(längster Tick {self.last['work_max_ms']} ms)")
+            self.started, self.count = now, 0
+            self.late_max = self.late_sum = self.work_max = 0.0
 
 
 class Player:
@@ -57,6 +95,11 @@ class Player:
     def party(self):
         return self.room
 
+    def send_state(self, message: dict, text: str) -> None:
+        """Kampfzustand senden. 'text' ist schon fertig als JSON (einmal pro Tick für alle
+        Empfänger umgewandelt). Die Netzwerk-Verbindung nutzt den Text direkt."""
+        self.send(message)
+
 
 class Match:
     """Ein Kampf: Der Server rechnet die Engine und schickt beiden jeden Tick den Zustand."""
@@ -64,6 +107,7 @@ class Match:
     def __init__(self, players: list[Player], info: dict, code: str = ""):
         self.players = players
         self.code = code                  # Party- oder Turnier-Code (für die Webseite)
+        self.pending_events: list = []    # Ereignisse seit dem letzten verschickten Zustand
         self.info = dict(info)            # z. B. {"mode": "tournament", "round": "FINALE"}
         self.names = [p.name for p in players]   # bleiben stehen, auch wenn jemand geht
         self.recorder = Recorder()        # Eingaben beider Boxer (für das Champion-Training)
@@ -86,14 +130,21 @@ class Match:
         actions = [self.inputs[i].next_action(engine.fighters[i].can_act) for i in (0, 1)]
         self.recorder.add(*actions)
         events = engine.step(*actions)
-        message = netplay.snapshot(engine, events)
+        self.pending_events.extend(events)
+        urgent = engine.is_over or any(e.kind in URGENT_EVENTS for e in events)
+        if not urgent and engine.tick_count % config.SNAPSHOT_EVERY:
+            return                       # diesen Zustand nicht schicken (Ereignisse kommen mit dem nächsten)
+        over = engine.is_over            # genau DIESER Zustand ist der letzte -> erst dann "fertig"
+        message = netplay.snapshot(engine, self.pending_events)
+        self.pending_events = []
+        text = json.dumps(message, separators=(",", ":"))     # einmal umwandeln, an alle schicken
         for player in self.players:
             if player.match is self:
-                player.send(message)
+                player.send_state(message, text)
         for spectator in self.spectators:
             if spectator.watching is self:
-                spectator.send(message)
-        if engine.is_over:
+                spectator.send_state(message, text)
+        if over and "stats" in message:  # fertig erst, wenn der Endzustand wirklich raus ist
             self.finished = True
 
     def forfeit(self, loser_role: int) -> None:
@@ -448,6 +499,7 @@ class PartyManager:
         self.stats = {"matches_played": 0, "knockouts": 0, "tournaments_finished": 0,
                       "peak_players": 0}
         self.history: list[dict] = []              # vergangene Kämpfe, neueste zuerst
+        self.timing = TickTiming()                 # schafft der Server seinen Takt?
         self.timeline: list[dict] = []             # Messpunkte für die Aktivitäts-Grafik
         self.next_sample = 0.0
         self.outcomes = {"KO": 0, "PUNKTE": 0, "AUFGABE": 0}   # wie Kämpfe enden (seit Start)
@@ -514,11 +566,25 @@ class PartyManager:
             "release": self._release, "release_all": self._release_all,
             "rematch": self._rematch, "leave": self._leave, "kick": self._kick,
             "watch": self._watch, "unwatch": self._unwatch, "match_record": self._match_record,
+            "ping": self._ping,
         }.get(kind)
         if handler is None:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
         else:
             handler(player, message)
+
+    def _ping(self, player: Player, message: dict) -> None:
+        """Sofort zurück: Das Spiel misst daran seinen Ping (Weg zum Server und zurück)."""
+        player.send({"type": "pong", "t": message.get("t")})
+
+    def running_matches(self) -> int:
+        """Wie viele Kämpfe laufen gerade? (billig – wird oft gefragt)"""
+        count = sum(1 for p in self.parties.values() if p.match is not None and not p.match.finished)
+        for tournament in self.tournaments.values():
+            if tournament.state == "running" and tournament.rounds:
+                count += sum(1 for f in tournament.rounds[tournament.round_index]
+                             if f.match is not None and not f.decided)
+        return count
 
     def _hello(self, player: Player, message: dict) -> None:
         """Das Spiel prüft, ob hier wirklich ein passender Server läuft."""
@@ -791,6 +857,7 @@ class PartyManager:
             "tournament_history": self.tournament_history,
             "timeline": self.timeline,
             "champion": self._champion(),
+            "server_timing": self.timing.last,
             "outcomes": self.outcomes,
             "leaders": self.leaders(),
         }

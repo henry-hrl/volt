@@ -174,6 +174,10 @@ MULTIPLAYER_SERVER_DEFAULT = MULTIPLAYER_SERVER
 MULTIPLAYER_CONNECT_TIMEOUT = 75.0
 MULTIPLAYER_MAX_PARTIES = 200             # mehr Partys gleichzeitig nimmt der Server nicht an
 MULTIPLAYER_WAIT_SECONDS = 600            # so lange darf eine Party auf den zweiten Spieler warten
+# Der Server rechnet jeden Kampf mit 60 Ticks/s, schickt den Zustand aber nur alle N Ticks
+# (2 = 30-mal pro Sekunde). Das halbiert Rechenzeit und Datenmenge; Treffer und andere Ereignisse
+# gehen nicht verloren (werden gesammelt mitgeschickt), K.O. und Rundenwechsel sofort.
+SNAPSHOT_EVERY = 2
 PLAYER_NAME_LENGTH = 10                   # längster erlaubter Spielername
 TOURNAMENT_SIZES = (4, 8)                 # mögliche Turniergrößen (K.-o.-System)
 TOURNAMENT_BREAK_SECONDS = 8              # Pause zwischen zwei Turnierrunden

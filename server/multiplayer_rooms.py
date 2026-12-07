@@ -90,6 +90,13 @@ class Player:
         self.match: Match | None = None                # der Kampf, in dem er gerade boxt
         self.watching: Match | None = None             # der Kampf, bei dem er zuschaut (Turnier)
         self.role = 0                                  # 0 = links, 1 = rechts
+        self.account: dict | None = None               # angemeldetes Konto (server/accounts.py)
+
+    @property
+    def outfit(self) -> list[str]:
+        """Was der Boxer trägt (Accessoires aus dem Spind, Krone für Turniersieger)."""
+        from server.accounts import public
+        return public(self.account)["outfit"] if self.account else []
 
     @property
     def party(self):
@@ -112,6 +119,7 @@ class Match:
         self.names = [p.name for p in players]   # bleiben stehen, auch wenn jemand geht
         self.recorder = Recorder()        # Eingaben beider Boxer (für das Champion-Training)
         self.colors = list(player_colors.resolve(players[0].color, players[1].color))
+        self.outfits = [players[0].outfit, players[1].outfit]   # Accessoires beider Boxer
         self.spectators: list[Player] = []        # Zuschauer (z. B. Ausgeschiedene im Turnier)
         self.engine = Engine()
         self.inputs = [PlayerInput(), PlayerInput()]
@@ -121,7 +129,7 @@ class Match:
             stop_watching(player)                 # wer selbst boxt, schaut nicht mehr zu
             player.match, player.role = self, role
             player.send({"type": "start", "role": role, "opponent": players[1 - role].name,
-                         "colors": self.colors, **info})
+                         "colors": self.colors, "outfits": self.outfits, **info})
 
     def tick(self) -> None:
         if self.finished:
@@ -427,6 +435,11 @@ class Tournament:
             self.finished_at = time.monotonic()
             manager.stats["tournaments_finished"] += 1
             manager.remember_tournament(self)
+            # Krone: Sieger bekommt sie, alle anderen Teilnehmer geben sie ab
+            for entrant in self.entrants:
+                if entrant.player is not None and entrant.player.account:
+                    manager.background(manager.accounts().tournament_result, entrant.player.account["name"],
+                                       entrant is self.champion)
             log(f"Turnier {self.code} beendet, Sieger: {self.champion.name if self.champion else '-'}")
         else:
             following = self.rounds[self.round_index + 1]
@@ -489,8 +502,9 @@ class Tournament:
 class PartyManager:
     """Verwaltet alle Partys und Turniere und verarbeitet die Nachrichten der Spieler."""
 
-    def __init__(self, seed: int | None = None, training: bool = False):
+    def __init__(self, seed: int | None = None, training: bool = False, accounts=None):
         self.training = training      # Kämpfe für das Champion-Training sammeln?
+        self._accounts = accounts     # Konten (Tests geben eigene; sonst server/accounts.py)
         self.parties: dict[str, Party] = {}
         self.tournaments: dict[str, Tournament] = {}
         self.connected: set[Player] = set()
@@ -519,7 +533,13 @@ class PartyManager:
 
     def remember(self, match: Match) -> None:
         """Kampf in den Verlauf der Webseite schreiben (und für die Grafiken mitzählen).
-        Zu Ende geboxte Kämpfe gehen außerdem an das Champion-Training."""
+        Zu Ende geboxte Kämpfe gehen außerdem an das Champion-Training, der Sieger bekommt
+        eine Krone (nur angemeldete Spieler, nicht bei Aufgabe)."""
+        winner = match.engine.winner
+        if match.forfeit_winner is None and match.engine.is_over and winner is not None:
+            player = match.players[winner]
+            if player.account:
+                self.background(self.accounts().add_win, player.account["name"])
         if self.training and match.forfeit_winner is None and match.engine.is_over:
             from server import live_training
             live_training.submit(match.recorder.record(match.engine, match.info.get("mode", "duel")))
@@ -558,8 +578,57 @@ class PartyManager:
         self.tournament_history = ([view] + self.tournament_history)[:TOURNAMENT_HISTORY_SIZE]
 
     # ------------------------------------------------------------ Nachrichten
+    # ------------------------------------------------------------ Konten
+    ACCOUNT_MESSAGES = ("register", "login", "account", "buy", "equip")
+
+    def accounts(self):
+        if self._accounts is None:
+            from server.accounts import get_accounts
+            self._accounts = get_accounts()
+        return self._accounts
+
+    @staticmethod
+    def background(function, *args) -> None:
+        """Datenbank-Arbeit im eigenen Thread – der Kampf-Takt wartet nie darauf."""
+        import threading
+        threading.Thread(target=function, args=args, daemon=True).start()
+
+    def account_request(self, player: Player, message: dict) -> dict:
+        """Konto-Nachrichten (laufen beim echten Server in einem eigenen Thread).
+        Gibt die Antwort zurück; der Aufrufer schickt sie."""
+        from server.accounts import BAD_LOGIN, public
+        kind, accounts = message.get("type"), self.accounts()
+        if kind == "register":
+            account, error = accounts.register(message.get("name", ""))
+            if account is None:
+                return {"type": "account_error", "message": error}
+            player.account = accounts.load(account["name"])
+            player.name = account["name"]
+            return {"type": "account", "new": True, **account}
+        if kind == "login":
+            account = accounts.login(message.get("name", ""), message.get("token", ""))
+            if account is None:
+                return {"type": "account_error", "message": BAD_LOGIN}
+            player.account, player.name = account, account["name"]
+            return {"type": "account", **public(account)}
+        if player.account is None:
+            return {"type": "account_error", "message": "Bitte zuerst anmelden"}
+        if kind == "buy":
+            error = accounts.buy(player.account, str(message.get("item", "")))
+            if error:
+                return {"type": "account_error", "message": error, **public(player.account)}
+            return {"type": "account", "bought": message.get("item"), **public(player.account)}
+        if kind == "equip":
+            accounts.equip(player.account, message.get("outfit", []))
+            return {"type": "account", **public(player.account)}
+        player.account.update(accounts.load(player.account["name"]) or {})   # "account": neu laden
+        return {"type": "account", **public(player.account)}
+
     def handle(self, player: Player, message: dict) -> None:
         kind = message.get("type") if isinstance(message, dict) else None
+        if kind in self.ACCOUNT_MESSAGES:
+            player.send(self.account_request(player, message))
+            return
         handler = {
             "hello": self._hello, "create": self._create, "join": self._join, "list": self._list,
             "start_tournament": self._start_tournament, "press": self._press,
@@ -599,7 +668,9 @@ class PartyManager:
                 return code
 
     def _set_name(self, player: Player, message: dict) -> None:
-        if "name" in message:
+        if player.account:
+            player.name = player.account["name"]       # einmaliger, geschützter Name
+        elif "name" in message:
             player.name = clean_name(message.get("name"))
 
 
@@ -733,7 +804,7 @@ class PartyManager:
         player.watching = match
         match.spectators.append(player)
         player.send({"type": "watching", "fixture": index, "names": [fixture.a.name, fixture.b.name],
-                     "colors": match.colors,
+                     "colors": match.colors, "outfits": match.outfits,
                      "round": ROUND_NAMES.get(len(fixtures), f"RUNDE {room.round_index + 1}")})
 
     def _unwatch(self, player: Player, message: dict) -> None:

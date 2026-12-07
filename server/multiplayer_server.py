@@ -63,6 +63,11 @@ async def handle_connection(websocket, manager: PartyManager) -> None:
             except json.JSONDecodeError:
                 send({"type": "error", "message": "Kein gültiges JSON"})
                 continue
+            if isinstance(message, dict) and message.get("type") in PartyManager.ACCOUNT_MESSAGES:
+                # Konten liegen in der Datenbank: im eigenen Thread, der Kampf-Takt läuft weiter
+                reply = await asyncio.to_thread(manager.account_request, player, message)
+                player.send(reply)
+                continue
             manager.handle(player, message)
     except websockets.ConnectionClosed:
         pass

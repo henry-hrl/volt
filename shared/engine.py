@@ -82,6 +82,10 @@ class Engine:
         self.phase_timer = intro_ticks
         self.winner: int | None = None   # 0, 1 oder None (unentschieden / noch offen)
         self.result_reason = ""          # "KO" oder "PUNKTE"
+        # Power-ups (server/powerups.py): Schadensfaktor je Angreifer, Schild je Verteidiger.
+        # Ohne Power-ups bleiben sie neutral – Training und Nachspielen ändern sich nicht.
+        self.damage_factor = [1.0, 1.0]
+        self.shield = [0.0, 0.0]
         if intro_ticks <= 0:
             self.phase = MatchPhase.FIGHTING
 
@@ -255,8 +259,14 @@ class Engine:
         else:
             defender.handle(Event.HIT, duration=spec.hitstun)
 
-    @staticmethod
-    def _deal_damage(attacker: Fighter, defender: Fighter, damage: float) -> None:
+    def _deal_damage(self, attacker: Fighter, defender: Fighter, damage: float) -> None:
+        # Power-ups (nur im Mehrspieler mit Power-ups, sonst neutral): KRAFT und SCHILD
+        damage *= self.damage_factor[attacker.index]
+        shield = self.shield[defender.index]
+        if shield > 0:
+            absorbed = min(shield, damage)
+            self.shield[defender.index] = shield - absorbed
+            damage -= absorbed
         defender.hp = max(0.0, defender.hp - damage)
         attacker.stats.damage_dealt += damage
         defender.stats.damage_taken += damage

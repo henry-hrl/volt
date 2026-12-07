@@ -100,7 +100,7 @@ def test_create_scene_sends_the_chosen_options(app, monkeypatch):
     monkeypatch.setattr("client.scenes.online_scenes.LobbyScene",
                         lambda app, create=None, **kw: created.update(create) or "LOBBY")
     scene = CreatePartyScene(app)
-    assert scene.options == {"mode": "duel", "public": False, "size": 4}
+    assert scene.options == {"mode": "duel", "public": False, "size": 4, "powerups": False}
     key(scene, pygame.K_d)                      # ART: Turnier
     key(scene, pygame.K_s)
     key(scene, pygame.K_d)                      # SICHTBARKEIT: öffentlich
@@ -109,8 +109,12 @@ def test_create_scene_sends_the_chosen_options(app, monkeypatch):
     render(scene)
     assert "TURNIER" in scene.value_text("mode") and "ÖFFENTLICH" in scene.value_text("public")
     key(scene, pygame.K_s)
+    key(scene, pygame.K_d)                      # POWER-UPS: an
+    assert scene.value_text("powerups") == "< AN >" and "POWER-UPS" in " ".join(scene.explanation())
+    render(scene)
+    key(scene, pygame.K_s)
     key(scene, pygame.K_RETURN)                 # ERSTELLEN
-    assert created == {"mode": "tournament", "public": True, "size": 8}
+    assert created == {"mode": "tournament", "public": True, "size": 8, "powerups": True}
     assert scene.next_scene == "LOBBY"
     assert CreatePartyScene(app).options["public"] is True   # Auswahl bleibt gemerkt
 
@@ -118,8 +122,8 @@ def test_create_scene_sends_the_chosen_options(app, monkeypatch):
 def test_duel_skips_the_size_row(app):
     scene = CreatePartyScene(app)
     key(scene, pygame.K_s)
-    key(scene, pygame.K_s)                      # von SICHTBARKEIT direkt zu ERSTELLEN
-    assert scene.ROWS[scene.selected] == "create"
+    key(scene, pygame.K_s)                      # von SICHTBARKEIT direkt zu POWER-UPS
+    assert scene.ROWS[scene.selected] == "powerups"
     assert scene.value_text("size") == "2 SPIELER"
 
 

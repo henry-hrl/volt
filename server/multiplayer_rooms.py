@@ -123,6 +123,9 @@ class Match:
         self.spectators: list[Player] = []        # Zuschauer (z. B. Ausgeschiedene im Turnier)
         self.engine = Engine()
         self.inputs = [PlayerInput(), PlayerInput()]
+        # Power-ups (Party-Option): hält den Kampf ab und zu für ein Minispiel-Duell an
+        from server.powerups import PowerupDirector
+        self.powerups = PowerupDirector(self) if self.info.get("powerups") else None
         self.finished = False             # letzter Zustand (mit Statistik) ist verschickt
         self.forfeit_winner: int | None = None   # gesetzt, wenn einer aufgegeben hat
         for role, player in enumerate(players):
@@ -131,19 +134,30 @@ class Match:
             player.send({"type": "start", "role": role, "opponent": players[1 - role].name,
                          "colors": self.colors, "outfits": self.outfits, **info})
 
+    def reset_inputs(self) -> None:
+        """Alle gehaltenen Tasten vergessen (z. B. wenn ein Minispiel beginnt oder endet)."""
+        self.inputs = [PlayerInput(), PlayerInput()]
+
     def tick(self) -> None:
         if self.finished:
             return
+        director = self.powerups
+        if director is not None and not director.before_step():
+            return                       # Pause für ein Minispiel: Kampf und Uhr stehen
         engine = self.engine
         actions = [self.inputs[i].next_action(engine.fighters[i].can_act) for i in (0, 1)]
         self.recorder.add(*actions)
         events = engine.step(*actions)
+        if director is not None:
+            director.after_step()
         self.pending_events.extend(events)
         urgent = engine.is_over or any(e.kind in URGENT_EVENTS for e in events)
         if not urgent and engine.tick_count % config.SNAPSHOT_EVERY:
             return                       # diesen Zustand nicht schicken (Ereignisse kommen mit dem nächsten)
         over = engine.is_over            # genau DIESER Zustand ist der letzte -> erst dann "fertig"
         message = netplay.snapshot(engine, self.pending_events)
+        if director is not None:
+            message["pu"] = director.buffs()      # was gerade wirkt (KRAFT, SCHILD)
         self.pending_events = []
         text = json.dumps(message, separators=(",", ":"))     # einmal umwandeln, an alle schicken
         for player in self.players:
@@ -183,6 +197,7 @@ class Match:
                 "round": engine.round, "rounds": config.ROUNDS, "seconds_left": engine.seconds_left,
                 "phase": engine.phase.value,
                 "hits": [f.stats.punches_landed for f in engine.fighters],
+                "minigame": bool(self.powerups and self.powerups.paused),
                 "spectators": sum(s.watching is self for s in self.spectators)}
 
     def summary(self) -> dict:
@@ -232,9 +247,10 @@ class Party:
     mode = "duel"
     size = 2
 
-    def __init__(self, code: str, host: Player, public: bool = False):
+    def __init__(self, code: str, host: Player, public: bool = False, powerups: bool = False):
         self.code = code
         self.public = public
+        self.powerups = powerups          # Minispiel-Duelle um Power-ups (server/powerups.py)
         self.players: list[Player | None] = [host, None]
         self.match: Match | None = None
         self.rematch = [False, False]
@@ -261,12 +277,13 @@ class Party:
     def describe(self) -> dict:
         """Eintrag für die Liste der öffentlichen Partys."""
         return {"code": self.code, "mode": self.mode, "host": self.players[0].name,
-                "players": sum(p is not None for p in self.players), "size": self.size}
+                "players": sum(p is not None for p in self.players), "size": self.size,
+                "powerups": self.powerups}
 
     def start(self) -> None:
         self.rematch = [False, False]
         self.counted = False
-        self.match = Match(list(self.players), {"mode": self.mode}, self.code)
+        self.match = Match(list(self.players), {"mode": self.mode, "powerups": self.powerups}, self.code)
 
     def tick(self, manager: "PartyManager") -> None:
         if self.match is None:
@@ -304,9 +321,11 @@ class Tournament:
 
     mode = "tournament"
 
-    def __init__(self, code: str, host: Player, public: bool, size: int, rng: random.Random):
+    def __init__(self, code: str, host: Player, public: bool, size: int, rng: random.Random,
+                 powerups: bool = False):
         self.code = code
         self.public = public
+        self.powerups = powerups
         self.size = size
         self.rng = rng
         self.entrants: list[Entrant] = []
@@ -352,7 +371,7 @@ class Tournament:
     def describe(self) -> dict:
         host = self.host
         return {"code": self.code, "mode": self.mode, "host": host.name if host else "?",
-                "players": len(self.entrants), "size": self.size}
+                "players": len(self.entrants), "size": self.size, "powerups": self.powerups}
 
     # ---------------------------------------------------------------- Ablauf
     def start(self) -> None:
@@ -384,7 +403,8 @@ class Tournament:
             b_here = fixture.b is not None and fixture.b.player is not None
             if a_here and b_here:
                 fixture.match = Match([fixture.a.player, fixture.b.player],
-                                      {"mode": self.mode, "round": name}, self.code)
+                                      {"mode": self.mode, "round": name, "powerups": self.powerups},
+                                      self.code)
             else:   # einer fehlt: der andere kommt kampflos weiter
                 fixture.winner = fixture.a if a_here else fixture.b if b_here else None
                 fixture.decided = True
@@ -483,6 +503,7 @@ class Tournament:
 
         host = self.host
         return {"type": "tournament", "code": self.code, "size": self.size, "public": self.public,
+                "powerups": self.powerups,
                 "state": self.state, "host": host.name if host else None,
                 "players": [e.name for e in self.entrants],
                 "colors": {e.name: e.color for e in self.entrants},
@@ -540,7 +561,8 @@ class PartyManager:
             player = match.players[winner]
             if player.account:
                 self.background(self.accounts().add_win, player.account["name"])
-        if self.training and match.forfeit_winner is None and match.engine.is_over:
+        # Kämpfe mit Power-ups lassen sich nicht exakt nachspielen -> nicht fürs Training
+        if self.training and match.forfeit_winner is None and match.engine.is_over and match.powerups is None:
             from server import live_training
             live_training.submit(match.recorder.record(match.engine, match.info.get("mode", "duel")))
         summary = match.summary()
@@ -635,7 +657,7 @@ class PartyManager:
             "release": self._release, "release_all": self._release_all,
             "rematch": self._rematch, "leave": self._leave, "kick": self._kick,
             "watch": self._watch, "unwatch": self._unwatch, "match_record": self._match_record,
-            "ping": self._ping,
+            "ping": self._ping, "answer": self._answer,
         }.get(kind)
         if handler is None:
             player.send({"type": "error", "message": "Unbekannte Nachricht"})
@@ -674,6 +696,12 @@ class PartyManager:
             player.name = clean_name(message.get("name"))
 
 
+    def _answer(self, player: Player, message: dict) -> None:
+        """Antwort im Minispiel-Duell (Power-ups)."""
+        match = player.match
+        if match is not None and match.powerups is not None:
+            match.powerups.answer(player.role, message)
+
     def _create(self, player: Player, message: dict) -> None:
         if player.room is not None:
             self.disconnect(player)
@@ -682,22 +710,23 @@ class PartyManager:
             return
         self._set_name(player, message)
         public = bool(message.get("public", False))
+        powerups = bool(message.get("powerups", False))
         code = self._new_code()
         visibility = "öffentlich" if public else "privat"
         if message.get("mode") == "tournament":
             size = message.get("size")
             size = size if size in config.TOURNAMENT_SIZES else config.TOURNAMENT_SIZES[0]
-            tournament = Tournament(code, player, public, size, self.rng)
+            tournament = Tournament(code, player, public, size, self.rng, powerups)
             self.tournaments[code] = tournament
             log(f"Turnier {code} erstellt ({visibility}, {size} Plätze)")
             tournament.broadcast()
             return
-        party = Party(code, player, public)
+        party = Party(code, player, public, powerups)
         self.parties[code] = party
         player.room, player.role = party, 0
         player.color = player_colors.pick(self.rng)          # zufällige Farbe
         player.send({"type": "party", "code": code, "role": 0, "mode": "duel", "public": public,
-                     "color": player.color})
+                     "color": player.color, "powerups": powerups})
         log(f"Party {code} erstellt ({visibility}, {len(self.parties)} aktiv)")
 
     def _join(self, player: Player, message: dict) -> None:
@@ -727,7 +756,7 @@ class PartyManager:
             player.room, player.role = party, 1
             player.color = player_colors.pick(self.rng, {party.players[0].color})   # nie dieselbe
             player.send({"type": "party", "code": code, "role": 1, "mode": "duel",
-                         "public": party.public, "color": player.color})
+                         "public": party.public, "color": player.color, "powerups": party.powerups})
             log(f"Party {code}: zweiter Spieler ist da, der Kampf beginnt")
             party.start()
 
@@ -853,7 +882,7 @@ class PartyManager:
             room.rematch = [False, False]
             room.created = time.monotonic()   # die Party wartet wieder auf einen Mitspieler
             player.send({"type": "party", "code": room.code, "role": 0, "mode": "duel",
-                         "public": room.public, "color": player.color})
+                         "public": room.public, "color": player.color, "powerups": room.powerups})
             log(f"Party {room.code}: {guest.name} wurde entfernt, warte auf neuen Mitspieler")
 
     def disconnect(self, player: Player) -> None:

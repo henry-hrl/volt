@@ -86,7 +86,8 @@ def test_public_party_appears_in_the_list_until_it_is_full():
     viewer = FakePlayer()
     manager.handle(viewer, {"type": "list"})
     assert viewer.last("list")["rooms"] == [
-        {"code": code, "mode": "duel", "host": "HENRY", "players": 1, "size": 2}]
+        {"code": code, "mode": "duel", "host": "HENRY", "players": 1, "size": 2,
+         "powerups": False}]
     join(manager, code, "Max")
     manager.handle(viewer, {"type": "list"})
     assert viewer.last("list")["rooms"] == []            # voll -> nicht mehr in der Liste

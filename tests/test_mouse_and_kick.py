@@ -297,7 +297,7 @@ def test_host_removes_the_opponent_after_a_duel():
     manager.handle(host, {"type": "kick"})
     assert guest.last("kicked") and guest.room is None
     assert host.last("party") == {"type": "party", "code": code, "role": 0, "mode": "duel",
-                                  "public": True, "color": host.color}
+                                  "public": True, "color": host.color, "powerups": False}
     assert party.waiting and code in [room["code"] for room in manager.public_rooms()]
     newcomer = FakePlayer("LEA")
     manager.handle(newcomer, {"type": "join", "code": code, "name": "LEA"})

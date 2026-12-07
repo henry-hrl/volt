@@ -27,6 +27,7 @@ from client.render.hud import UI_HEIGHT, UI_WIDTH, Hud, dim, panel
 from client.scenes.base import (MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Menu, Scene,
                                 draw_back_button, draw_button, option_row_spots)
 from client.scenes.fight_scene import FIGHT_BANNER_TICKS, FightScene, build_key_map, play_sounds
+from client.scenes.minigame import MinigameOverlay, draw_buffs
 from client.scenes.result_scene import ResultScene
 from client.settings import valid_address
 from shared import config, netplay, player_colors
@@ -40,6 +41,7 @@ SIDE_SWAP = {Action.STEP_FORWARD: Action.STEP_BACK, Action.STEP_BACK: Action.STE
 MENU_LEFT = (pygame.K_LEFT, pygame.K_a)
 MENU_RIGHT = (pygame.K_RIGHT, pygame.K_d)
 MODE_LABELS = {"duel": "DUELL", "tournament": "TURNIER"}
+CHALLENGE_MESSAGES = ("challenge_update", "challenge_wrong", "challenge_over")
 OLD_SERVER = "DIESER SERVER IST ZU ALT DAFÜR (BITTE AKTUALISIEREN)"
 KICKED = "DU WURDEST AUS DER PARTY ENTFERNT"
 CTRL = pygame.KMOD_CTRL
@@ -113,7 +115,8 @@ def _next_message(client) -> dict | None:
 def _party_options(app) -> dict:
     """Zuletzt gewählte Einstellungen für "Party erstellen" (bleiben bis zum Beenden erhalten)."""
     if not hasattr(app, "party_options"):
-        app.party_options = {"mode": "duel", "public": False, "size": config.TOURNAMENT_SIZES[0]}
+        app.party_options = {"mode": "duel", "public": False, "size": config.TOURNAMENT_SIZES[0],
+                             "powerups": False}
     return app.party_options
 
 
@@ -200,8 +203,9 @@ class CreatePartyScene(Scene):
     """Party erstellen: Duell oder Turnier, privat oder öffentlich."""
 
     music = "menu"
-    ROWS = ("mode", "public", "size", "create")
-    LABELS = {"mode": "ART", "public": "SICHTBARKEIT", "size": "PLÄTZE", "create": "ERSTELLEN"}
+    ROWS = ("mode", "public", "size", "powerups", "create")
+    LABELS = {"mode": "ART", "public": "SICHTBARKEIT", "size": "PLÄTZE", "powerups": "POWER-UPS",
+              "create": "ERSTELLEN"}
 
     def __init__(self, app):
         super().__init__(app)
@@ -240,6 +244,8 @@ class CreatePartyScene(Scene):
             options["mode"] = "tournament" if options["mode"] == "duel" else "duel"
         elif row == "public":
             options["public"] = not options["public"]
+        elif row == "powerups":
+            options["powerups"] = not options.get("powerups")
         elif row == "size":
             sizes = config.TOURNAMENT_SIZES
             options["size"] = sizes[(sizes.index(options["size"]) + step) % len(sizes)]
@@ -255,6 +261,8 @@ class CreatePartyScene(Scene):
             return "< ÖFFENTLICH >" if options["public"] else "< PRIVAT >"
         if row == "size":
             return f"< {options['size']} SPIELER >" if options["mode"] == "tournament" else "2 SPIELER"
+        if row == "powerups":
+            return "< AN >" if options.get("powerups") else "< AUS >"
         return ""
 
     def explanation(self) -> list[str]:
@@ -269,6 +277,8 @@ class CreatePartyScene(Scene):
             lines.append("ÖFFENTLICH: STEHT IN DER LISTE - JEDER KANN BEITRETEN.")
         else:
             lines.append("PRIVAT: BEITRETEN GEHT NUR MIT DEM 4-STELLIGEN CODE.")
+        if options.get("powerups"):
+            lines.append("POWER-UPS: AB UND ZU EIN MINISPIEL-DUELL - DER SIEGER WIRD STÄRKER.")
         return lines
 
     def draw_world(self, world: pygame.Surface) -> None:
@@ -279,10 +289,10 @@ class CreatePartyScene(Scene):
         dim(ui, 150)
         font.draw(ui, "PARTY ERSTELLEN", (UI_WIDTH // 2, 16), pal.YELLOW, scale=4, align="center")
         draw_back_button(ui, font)
-        box = pygame.Rect(100, 64, 440, 136)
+        box = pygame.Rect(100, 60, 440, 160)
         panel(ui, box)
         for i, row in enumerate(self.ROWS):
-            y = box.top + 16 + i * 29
+            y = box.top + 14 + i * 29
             disabled = row == "size" and self.options["mode"] == "duel"
             color = pal.SLATE if disabled else pal.YELLOW if i == self.selected else pal.WHITE
             if i == self.selected and (self.tick // 15) % 2 == 0:
@@ -293,10 +303,10 @@ class CreatePartyScene(Scene):
                 option_row_spots(pygame.Rect(box.left + 6, y - 7, box.width - 12, 29),
                                  value if self.value_text(row).startswith("<") else None,
                                  lambda i=i: self._select(i))
-        info = pygame.Rect(60, 236, UI_WIDTH - 120, 58)
+        info = pygame.Rect(60, 230, UI_WIDTH - 120, 70)
         panel(ui, info, border=pal.SLATE)
         for i, line in enumerate(self.explanation()):
-            font.draw(ui, line, (UI_WIDTH // 2, info.top + 10 + i * 14), pal.GREY, align="center")
+            font.draw(ui, line, (UI_WIDTH // 2, info.top + 8 + i * 14), pal.GREY, align="center")
         font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK",
                   (UI_WIDTH // 2, UI_HEIGHT - 22), pal.WHITE, align="center")
 
@@ -754,7 +764,9 @@ class JoinScene(Scene):
             color = pal.YELLOW if selected else pal.WHITE
             if selected and (self.tick // 15) % 2 == 0:
                 font.draw(ui, ">", (box.left + 14, y), pal.YELLOW, scale=2)
-            font.draw(ui, MODE_LABELS.get(room.get("mode"), "?"), (columns[0], y), color, scale=2)
+            mode = font.draw(ui, MODE_LABELS.get(room.get("mode"), "?"), (columns[0], y), color, scale=2)
+            if room.get("powerups"):
+                font.draw(ui, "+PU", (mode.right + 4, y + 4), pal.GREEN)       # mit Power-ups
             font.draw(ui, str(room.get("host", "?")), (columns[1], y), color, scale=2)
             font.draw(ui, f"{room.get('players', '?')}/{room.get('size', '?')}", (columns[2], y), color,
                       scale=2)
@@ -796,6 +808,7 @@ class LobbyScene(Scene):
         self.code = code or ""
         self.role = 1 if self.joining else 0
         self.public = bool(create and create.get("public"))
+        self.powerups = bool(create and create.get("powerups"))
         self.client = client or connect(app)
         self.status = "VERBINDE MIT DEM SERVER ..."
         self.error = ""
@@ -832,6 +845,7 @@ class LobbyScene(Scene):
                 self.code, self.role, self.in_party = message["code"], message["role"], True
                 self.color = message.get("color", self.color)
                 self.public = bool(message.get("public", self.public))
+                self.powerups = bool(message.get("powerups", self.powerups))
                 self.status = "WARTE AUF DEN MITSPIELER ..."
             elif kind == "tournament":
                 audio.play("menu_select")
@@ -889,6 +903,8 @@ class LobbyScene(Scene):
             draw_button(ui, font, (box.right - 96, box.top + 8, 86, 16), "KOPIEREN", keys=((pygame.K_c, CTRL),))
             visibility = ("ÖFFENTLICH: DIE PARTY STEHT AUCH IN DER LISTE." if self.public
                           else "PRIVAT: BEITRETEN GEHT NUR MIT DIESEM CODE.")
+            if self.powerups:
+                visibility += "   POWER-UPS: AN"
             font.draw(ui, visibility, (UI_WIDTH // 2, 198), pal.GREY, align="center")
         dots = "." * (1 + (self.tick // 20) % 3)
         font.draw(ui, self.status.rstrip(". ") + " " + dots, (UI_WIDTH // 2, 222), pal.GREEN,
@@ -1205,6 +1221,8 @@ class OnlineFightScene(FightScene):
         self.notice_ticks = 0
         self.notice_to_bracket = False       # nach der Meldung zurück zum Turnierbaum?
         self.opponent_wants_rematch = False  # kam schon während des K.O.-Bildschirms an
+        self.minigame: MinigameOverlay | None = None   # Minispiel-Duell um ein Power-up
+        self.buffs: list = [{}, {}]                     # was gerade wirkt (KRAFT, SCHILD)
         self.ping_ms: float | None = None    # Weg zum Server und zurück (gemessen, geglättet)
         self.left_bot = None
 
@@ -1244,8 +1262,30 @@ class OnlineFightScene(FightScene):
         # für beide Spieler dieselbe Richtung auf dem Bildschirm bedeuten.
         return SIDE_SWAP.get(action, action) if self.role == 1 else action
 
+    @property
+    def player_role(self) -> int | None:
+        """Mit welchem Boxer spiele ich (None = ich schaue nur zu)."""
+        return self.role
+
+    @property
+    def playing_minigame(self) -> bool:
+        return self.minigame is not None and self.minigame.active
+
+    @property
+    def mouse_enabled(self) -> bool:
+        return FightScene.mouse_enabled.fget(self) or self.playing_minigame
+
+    @property
+    def captures_keys(self) -> bool:
+        """Beim Tippen im Minispiel gehört jede Taste dem Spiel (z. B. "M" ist nicht "Ton aus")."""
+        return self.playing_minigame and not self.paused
+
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type not in (pygame.KEYDOWN, pygame.KEYUP) or self.notice:
+            return
+        if self.playing_minigame and not self.paused and event.type == pygame.KEYDOWN \
+                and event.key != pygame.K_ESCAPE:
+            self.minigame.handle_key(event)
             return
         action = self._action_for(event.key)
         if event.type == pygame.KEYUP:
@@ -1271,6 +1311,10 @@ class OnlineFightScene(FightScene):
         self.effects.hitstop = 0          # online hält nichts an (der Server gibt den Takt vor)
         self.hud.update(self.engine)
         self.fight_banner = max(0, self.fight_banner - 1)
+        if self.minigame is not None:
+            self.minigame.update()
+            if self.minigame.finished:
+                self.minigame = None
         if self.notice:
             self.notice_ticks -= 1
             if self.notice_ticks <= 0:
@@ -1300,11 +1344,20 @@ class OnlineFightScene(FightScene):
     def _handle_message(self, message: dict) -> None:
         kind = message.get("type")
         if kind == "state":
+            self.buffs = message.get("pu") or [{}, {}]
+            if self.minigame is not None and not self.minigame.active:
+                self.minigame = None                     # der Kampf läuft wieder
             events = netplay.apply_snapshot(self.engine, message)
             self.effects.on_events(events, self.engine)
             play_sounds(events)
             if any(e.kind is EventKind.ROUND_START for e in events):
                 self.fight_banner = FIGHT_BANNER_TICKS
+        elif kind == "challenge":
+            audio.play("bell")
+            self.minigame = MinigameOverlay(message, self.player_role, self.client.send)
+        elif kind in CHALLENGE_MESSAGES:
+            if self.minigame is not None:
+                self.minigame.on_message(message)
         elif kind == "pong":
             sent = message.get("t")
             if isinstance(sent, (int, float)):
@@ -1344,7 +1397,13 @@ class OnlineFightScene(FightScene):
         return f"DU BIST {player_colors.label(self.color_keys[self.role])}"
 
     def draw_ui(self, ui: pygame.Surface) -> None:
+        if self.minigame is not None and not self.paused:
+            FightScene.draw_ui(self, ui)
+            draw_buffs(ui, self.app.font, self.buffs, self.tick)
+            self.minigame.draw(ui, self.app.font, self.names, self.colors)
+            return
         FightScene.draw_ui(self, ui)        # HUD, Effekte, Banner; "paused" zeichnet das Menü
+        draw_buffs(ui, self.app.font, self.buffs, self.tick)
         intro = self.engine.phase.value == "INTRO" or self.tick < 4 * config.TICKS_PER_SECOND
         if intro and not self.notice and not isinstance(self, SpectateScene):
             box = pygame.Rect(UI_WIDTH // 2 - 110, 84, 220, 28)
@@ -1392,6 +1451,10 @@ class SpectateScene(OnlineFightScene):
     @property
     def status_text(self) -> str:
         return f"LIVE - TURNIER {self.code} - DU SCHAUST ZU"
+
+    @property
+    def player_role(self) -> int | None:
+        return None
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.KEYDOWN and (event.key in MENU_BACK or event.key in MENU_CONFIRM):

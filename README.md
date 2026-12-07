@@ -132,6 +132,20 @@ Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder bei
   auch der Gegner die Sachen. Konten liegen auf dem Server in derselben Datenbank wie der
   Champion (sonst in `live_daten/spieler.json`), siehe `server/accounts.py`.
 
+**Power-ups (Option beim Party-Erstellen):** Ist **POWER-UPS: AN**, hält der Server den Kampf
+nach 15 Sekunden und danach alle 30 Sekunden Kampfzeit kurz an – die Uhr steht still. Beide
+Boxer bekommen dieselbe Aufgabe, wer sie zuerst löst, bekommt das vorher angesagte Power-up:
+
+- *Minispiele:* **Mathe** (Ergebnis eintippen), **Tippen** (Wort/Satz abtippen wie bei Typeracer)
+  und **Tic-Tac-Toe** gegeneinander (1–9, Pfeiltasten + Enter oder anklicken; wer 6 Sekunden
+  nicht zieht, bekommt einen Zufallszug; Unentschieden = niemand). Falsche Antworten sperren kurz.
+- *Power-ups:* **Kraft** (8 Sekunden 50 % mehr Schaden), **Schild** (fängt bis zu 20 Schaden ab,
+  höchstens 12 Sekunden), **Heilung** (+20 Leben), **Ausdauer** (sofort voll). Was gerade wirkt,
+  steht unter den Lebensbalken. Zuschauer sehen das Minispiel mit.
+- Kämpfe mit Power-ups gehen nicht ans Champion-Training (sie lassen sich nicht exakt
+  nachspielen). Alle Zahlen stehen in `shared/config.py` (`POWERUP_...`), die Logik in
+  `server/powerups.py`, die Einblendung in `client/scenes/minigame.py`.
+
 **Privat oder öffentlich:** Eine *private* Party findet man nur mit dem Code. Eine *öffentliche*
 steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis sie voll ist.
 
@@ -297,6 +311,7 @@ shared/   Spielregeln ohne Grafik (von Spiel, Training UND Mehrspieler-Server be
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
   player_colors.py die Spielerfarben (Handschuhe, Hose, Name)
   accessories.py die Accessoires aus dem Spind (Preise in Kronen) und die Krone
+  powerups.py    Power-ups und Minispiele (Mathe, Tippen, Tic-Tac-Toe) im Mehrspieler
   pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI
@@ -322,7 +337,7 @@ client/   das Spiel mit Fenster (pygame-ce)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
   scenes/          Bildschirme: Titel, Tutorial, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis,
-                   Mehrspieler (online_scenes.py) und Spind (locker_scene.py)
+                   Mehrspieler (online_scenes.py), Spind (locker_scene.py), Minispiele (minigame.py)
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)
@@ -333,6 +348,7 @@ server/   Training und Mehrspieler-Server
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
   accounts.py            Spielerkonten: einmalige Namen, Kronen, Krone, Spind (Datenbank oder Datei)
+  powerups.py            Power-ups: Kampf anhalten, Minispiel-Duell leiten, Power-up verteilen
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)

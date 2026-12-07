@@ -182,6 +182,15 @@ PLAYER_NAME_LENGTH = 10                   # längster erlaubter Spielername
 TOURNAMENT_SIZES = (4, 8)                 # mögliche Turniergrößen (K.-o.-System)
 TOURNAMENT_BREAK_SECONDS = 8              # Pause zwischen zwei Turnierrunden
 TOURNAMENT_KEEP_SECONDS = 300             # so lange bleibt ein beendetes Turnier noch sichtbar
+# Power-ups (Party-Option, siehe shared/powerups.py und server/powerups.py)
+POWERUP_FIRST_SECONDS = 15                # Kampfzeit bis zum ersten Minispiel
+POWERUP_EVERY_SECONDS = 30                # danach alle N Sekunden Kampfzeit
+POWERUP_RESULT_SECONDS = 2.5              # so lange steht das Ergebnis, dann geht der Kampf weiter
+POWERUP_POWER_SECONDS = 8                 # KRAFT: so lange mehr Schaden ...
+POWERUP_POWER_FACTOR = 1.5                # ... um diesen Faktor
+POWERUP_SHIELD_HP = 20.0                  # SCHILD: so viel Schaden fängt es ab ...
+POWERUP_SHIELD_SECONDS = 12               # ... höchstens so lange
+POWERUP_HEAL_HP = 20.0                    # HEILUNG: so viele Lebenspunkte zurück
 
 # ---------------------------------------------------------------------------
 # KI: Beobachtung, Entscheidungen, Lernen

@@ -33,11 +33,19 @@ class MultiplayerClient:
 
     # ------------------------------------------------------------ Spiel-Seite
     def send(self, message: dict) -> None:
+        """Nachricht ablegen. Ist die Verbindung schon zu (Server weg, Internet weg), wird sie
+        einfach verworfen – das Spiel darf deswegen nie abstürzen."""
         with self._lock:
+            if self.state in (self.FAILED, self.CLOSED):
+                return
             if self._loop is None:
                 self._pending.append(message)
                 return
-        self._loop.call_soon_threadsafe(self._outgoing.put_nowait, message)
+            loop, outgoing = self._loop, self._outgoing
+        try:
+            loop.call_soon_threadsafe(outgoing.put_nowait, message)
+        except RuntimeError:          # Verbindung wird gerade abgebaut ("Event loop is closed")
+            pass
 
     def poll(self) -> list[dict]:
         """Alle seit dem letzten Aufruf eingetroffenen Nachrichten."""
@@ -61,6 +69,12 @@ class MultiplayerClient:
         except Exception as error:   # Server aus, falsche Adresse, Verbindung abgerissen ...
             self.error = _describe(error)
             self.state = self.FAILED
+        finally:
+            with self._lock:         # ab jetzt nimmt send() nichts mehr an
+                self._loop = None
+                self._pending.clear()
+                if self.state not in (self.FAILED, self.CLOSED):
+                    self.state = self.CLOSED
 
     async def _main(self) -> None:
         import websockets
@@ -89,11 +103,15 @@ class MultiplayerClient:
                     await websocket.send(json.dumps(message, separators=(",", ":")))
 
             tasks = [asyncio.create_task(reader()), asyncio.create_task(writer())]
-            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
-                task.cancel()
-            for task in done:
-                task.result()   # Fehler aus reader/writer weiterreichen
+            try:
+                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                for task in done:
+                    task.result()   # Fehler aus reader/writer weiterreichen
+            finally:
+                with self._lock:    # Senden ab hier nicht mehr in diese (gleich geschlossene) Schleife
+                    self._loop = None
 
 
 class ServerCheck:

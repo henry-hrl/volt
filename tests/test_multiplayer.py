@@ -721,3 +721,31 @@ def test_states_go_out_every_second_tick_without_losing_events():
     count = len(host.sent)
     manager.tick_all()
     assert len(host.sent) == count + 1 and "stats" in host.sent[-1]  # Ende sofort, nie ausgelassen
+
+
+def test_sending_after_the_connection_is_gone_never_crashes():
+    """Absturz aus der EXE: "Event loop is closed" – nach "Verbindung verloren" schickte das
+    Spiel beim Zurück-ins-Menü noch "leave" über die schon beendete Verbindung."""
+    client = MultiplayerClient("127.0.0.1:1")          # niemand da: Verbindung scheitert
+    client.thread.join(10)
+    assert client.state == MultiplayerClient.FAILED
+    client.send({"type": "leave"})                       # darf nichts tun
+    client.close()
+    client.state = MultiplayerClient.CONNECTED           # Moment des Abbaus: gilt noch als verbunden
+    client.send({"type": "leave"})
+
+
+def test_lost_connection_in_a_fight_returns_to_the_menu_without_crash(app, server_address):
+    """Genau der Ablauf aus dem Absturz: Online-Kampf, Verbindung weg, Meldung, zurück ins Menü."""
+    client = MultiplayerClient(server_address)
+    client.send({"type": "create"})
+    wait_for_message(client, "party")
+    fight = OnlineFightScene(app, client, role=0, code="1234")
+    client.close()
+    client.thread.join(5)                                 # Verbindung ist jetzt zu
+    for _ in range(400):                                  # Meldung anzeigen, dann zurück
+        fight.update()
+        if fight.next_scene is not None:
+            break
+    assert "VERBINDUNG" in fight.notice or isinstance(fight.next_scene, MultiplayerMenuScene)
+    assert isinstance(fight.next_scene, MultiplayerMenuScene)

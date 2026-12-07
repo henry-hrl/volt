@@ -85,6 +85,7 @@ class Skin:
     eye: tuple
     hair: tuple | None = None
     robot: bool = False
+    outfit: tuple = ()        # Accessoires aus dem Spind (shared/accessories.py), z. B. ("krone",)
 
 
 PLAYER_SKIN = Skin("player", body=pal.SKIN, body_shade=pal.SKIN_DARK, trunks=pal.BLUE,
@@ -102,10 +103,14 @@ SKINS = {"player": PLAYER_SKIN, "ai": AI_SKIN, "player2": PLAYER2_SKIN}
 
 def get_skin(name: str) -> Skin:
     """"player" = Grund-Aussehen, "player-rot" = derselbe Boxer in der Spielerfarbe Rot:
-    Handschuhe (und bei Menschen die Hose) bekommen die Farbe (siehe shared/player_colors.py)."""
+    Handschuhe (und bei Menschen die Hose) bekommen die Farbe (siehe shared/player_colors.py).
+    "player-rot~krone+brille" trägt zusätzlich Krone und Sonnenbrille (Spind)."""
     from shared import player_colors
+    name, _, outfit = name.partition("~")
     base, _, color = name.partition("-")
     skin = SKINS[base]
+    if outfit:
+        skin = replace(skin, outfit=tuple(outfit.split("+")))
     if not color:
         return skin
     main, dark = player_colors.rgb(color), player_colors.shade(color)
@@ -217,6 +222,47 @@ def _draw_head(layer, head, skin: Skin) -> None:
         pygame.draw.line(layer, skin.body_shade, _p(hx + 2, hy + 3), _p(hx + 4, hy + 3))
 
 
+def _draw_hat(layer, head, skin: Skin) -> None:
+    """Accessoires am Kopf (Boxer schaut nach rechts; oben am Kopf ist hy - 6)."""
+    hx, hy = head
+    top = hy - 6
+    worn = set(skin.outfit)
+    if "brille" in worn:                                   # Sonnenbrille
+        pygame.draw.rect(layer, pal.BLACK, (*_p(hx, hy - 2), 7, 3))
+        layer.set_at(_p(hx + 5, hy - 2), pal.SLATE)                       # Glanz
+        pygame.draw.line(layer, pal.BLACK, _p(hx - 4, hy - 2), _p(hx, hy - 2))
+    if "stirnband" in worn:                                # Stirnband mit flatternden Enden
+        pygame.draw.rect(layer, pal.RED, (*_p(hx - 6, top + 3), 13, 2))
+        pygame.draw.line(layer, pal.RED, _p(hx - 7, top + 4), _p(hx - 10, top + 7))
+        pygame.draw.line(layer, pal.DARK_RED, _p(hx - 7, top + 5), _p(hx - 9, top + 8))
+    if "cap" in worn:                                      # Kappe mit Schirm nach vorne
+        pygame.draw.rect(layer, pal.BLUE, (*_p(hx - 6, top - 2), 12, 4), border_radius=2)
+        pygame.draw.rect(layer, pal.DARK_BLUE, (*_p(hx + 3, top + 1), 6, 2))
+        layer.set_at(_p(hx - 1, top - 2), pal.WHITE)
+    if "zylinder" in worn:                                 # Zylinder mit rotem Band
+        pygame.draw.rect(layer, pal.BLACK, (*_p(hx - 7, top), 15, 2))
+        pygame.draw.rect(layer, pal.NIGHT, (*_p(hx - 4, top - 9), 9, 9))
+        pygame.draw.rect(layer, pal.RED, (*_p(hx - 4, top - 3), 9, 2))
+    if "krone" in worn:                                    # Krone des Turniersiegers
+        pygame.draw.rect(layer, pal.YELLOW, (*_p(hx - 5, top - 2), 11, 3))
+        for dx in (-5, 0, 5):
+            pygame.draw.rect(layer, pal.YELLOW, (*_p(hx + dx - 1 + (dx < 0), top - 5), 2, 3))
+        pygame.draw.rect(layer, pal.ORANGE, (*_p(hx - 5, top), 11, 1))
+        layer.set_at(_p(hx, top - 1), pal.RED)                           # Edelstein
+        layer.set_at(_p(hx - 3, top - 1), pal.BLUE)
+        layer.set_at(_p(hx + 3, top - 1), pal.GREEN)
+
+
+def _draw_belt(layer, hip, skin: Skin) -> None:
+    """Meistergürtel über der Hose."""
+    if "guertel" not in skin.outfit:
+        return
+    hx, hy = hip
+    pygame.draw.rect(layer, pal.YELLOW, (*_p(hx - 8, hy - 6), 16, 3))
+    pygame.draw.rect(layer, pal.ORANGE, (*_p(hx - 2, hy - 7), 6, 5))
+    layer.set_at(_p(hx + 1, hy - 5), pal.RED)
+
+
 def _draw_body(pose: Pose, skin: Skin, hip, torso_x: float, shoulder_y: float) -> pygame.Surface:
     """Beine, Hose, Oberkörper und Kopf auf einer gemeinsamen Ebene."""
     layer = _layer()
@@ -235,7 +281,10 @@ def _draw_body(pose: Pose, skin: Skin, hip, torso_x: float, shoulder_y: float) -
     pygame.draw.rect(layer, skin.trunks, (*_p(hx - 7, hy - 5), 14, 10))
     pygame.draw.rect(layer, skin.trunks_shade, (*_p(hx - 7, hy - 5), 3, 10))
     pygame.draw.line(layer, pal.WHITE, _p(hx - 7, hy - 5), _p(hx + 6, hy - 5))  # Hosenbund
-    _draw_head(layer, (torso_x + 1 + pose.head_x, shoulder_y - 7), skin)
+    _draw_belt(layer, hip, skin)
+    head = (torso_x + 1 + pose.head_x, shoulder_y - 7)
+    _draw_head(layer, head, skin)
+    _draw_hat(layer, head, skin)
     return add_outline(layer)
 
 
@@ -295,7 +344,7 @@ class SpriteBank:
         return self._cache[key]
 
     def _load_or_draw(self, skin_name: str, name: str) -> pygame.Surface:
-        if self.asset_dir is not None and "-" not in skin_name:
+        if self.asset_dir is not None and "-" not in skin_name and "~" not in skin_name:
             png = Path(self.asset_dir) / skin_name / f"{name}.png"
             if png.exists():
                 return pygame.image.load(str(png))

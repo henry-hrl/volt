@@ -115,7 +115,7 @@ def test_back_button_works_like_escape(app):
     scene = NameScene(app)
     draw(scene)
     click(scene, spot_with_keys([pygame.K_ESCAPE]))
-    assert isinstance(scene.next_scene, MultiplayerMenuScene)
+    assert isinstance(scene.next_scene, TitleScene)
 
 
 def test_mouse_is_off_during_the_fight(app):
@@ -139,7 +139,7 @@ def test_menu_hover_plays_no_sound_without_change():
 
 
 # ------------------------------------------------------- Name beim ersten Mal
-def test_first_visit_asks_for_the_name_and_remembers_it(app):
+def test_first_visit_asks_for_the_name(app):
     app.settings.name_chosen = False
     title = TitleScene(app)
     title.menu.selected = 1
@@ -149,16 +149,9 @@ def test_first_visit_asks_for_the_name_and_remembers_it(app):
     render(scene)
     key(scene, pygame.K_ESCAPE)                       # Abbrechen -> zurück zum Titel
     assert isinstance(scene.next_scene, TitleScene)
-    scene = NameScene(app, first=True)
-    for char in "Lea":
-        key(scene, pygame.K_UNKNOWN, unicode=char)
-    key(scene, pygame.K_RETURN)
-    assert isinstance(scene.next_scene, MultiplayerMenuScene) and "LEA" in scene.next_scene.notice
-    saved = json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))
-    assert saved["player_name"] == "LEA" and saved["name_chosen"] is True
-    loaded = Settings.load()
-    assert loaded.player_name == "LEA" and loaded.name_chosen
-    title = TitleScene(app)                           # zweites Mal: direkt ins Menü
+    # Registrieren beim Server: tests/test_locker.py – mit Konto geht es direkt ins Menü
+    app.settings.account_token = "abc"
+    title = TitleScene(app)
     title.menu.selected = 1
     key(title, pygame.K_RETURN)
     assert isinstance(title.next_scene, MultiplayerMenuScene)

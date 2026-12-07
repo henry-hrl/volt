@@ -104,9 +104,11 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
    die Adresse des Server-PCs ein – oder fügen sie mit **Strg+V** ein. Läuft der Server auf dem
    eigenen PC, passt `127.0.0.1:8766`. Mit **Enter** prüft das Spiel zuerst, ob unter der Adresse
    wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird sie gespeichert.
-3. **Name:** Beim ersten Öffnen von **MEHRSPIELER** fragt das Spiel nach deinem Namen (bis 10
-   Zeichen). Er bleibt gespeichert und lässt sich unter **NAME ÄNDERN** jederzeit ändern. Er steht
-   im Kampf, im Turnierbaum und bei öffentlichen Partys.
+3. **Name:** Beim ersten Öffnen von **MEHRSPIELER** fragt das Spiel nach deinem Namen (2 bis 10
+   Zeichen). Jeden Namen gibt es nur **einmal**: Der Server legt dafür ein Konto an und gibt dem
+   Spiel einen geheimen Schlüssel (steht in `einstellungen.json` – nicht weitergeben). Danach meldet
+   sich das Spiel bei jeder Verbindung automatisch an; ändern lässt sich der Name nicht mehr. Er
+   steht im Kampf, im Turnierbaum und bei öffentlichen Partys.
 4. **Party erstellen:** Spieler A wählt **PARTY ERSTELLEN**, stellt Art und Sichtbarkeit ein und
    bekommt einen **4-stelligen Code**.
 5. **Beitreten:** **PARTY BEITRETEN** zeigt beides auf einem Bildschirm: oben den Code eintippen
@@ -117,6 +119,18 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
 **X** zum Anklicken. Im Duell gibt es für den Ersteller nach dem Kampf **GEGNER ENTFERNEN** – die
 Party wartet dann mit demselben Code auf einen neuen Mitspieler. Wer entfernt wurde, sieht eine
 Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder beitreten.
+
+**Kronen, Krone und Spind:**
+
+- Für jeden gewonnenen Online-Kampf (Duell oder Turnierkampf) gibt es **+1 Krone**. Siege, weil
+  der Gegner aufgibt oder geht, zählen nicht. Den Stand zeigt das Mehrspieler-Menü.
+- Wer ein **Turnier gewinnt**, trägt eine **Krone auf dem Kopf** – in jedem Kampf, auch gegen die
+  KI – bis er ein Turnier verliert.
+- Im **SPIND** (Mehrspieler-Menü) kauft man mit Kronen Accessoires: Stirnband (3), Sonnenbrille
+  (5), Cap (8), Zylinder (15) und Meistergürtel (25). Gekauftes zieht man mit Enter an und aus;
+  pro Platz (Kopf, Augen, Bauch) trägt man eines, die Krone verdeckt eine Mütze. Online sieht
+  auch der Gegner die Sachen. Konten liegen auf dem Server in derselben Datenbank wie der
+  Champion (sonst in `live_daten/spieler.json`), siehe `server/accounts.py`.
 
 **Privat oder öffentlich:** Eine *private* Party findet man nur mit dem Code. Eine *öffentliche*
 steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis sie voll ist.
@@ -282,6 +296,7 @@ shared/   Spielregeln ohne Grafik (von Spiel, Training UND Mehrspieler-Server be
   version.py     Versionsnummer des Spiels (setzt build_exe.bat)
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
   player_colors.py die Spielerfarben (Handschuhe, Hose, Name)
+  accessories.py die Accessoires aus dem Spind (Preise in Kronen) und die Krone
   pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI
@@ -306,7 +321,8 @@ client/   das Spiel mit Fenster (pygame-ce)
   fsm_view.py      DEBUG-Ansicht (F1)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
-  scenes/          Bildschirme: Titel, Tutorial, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis
+  scenes/          Bildschirme: Titel, Tutorial, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis,
+                   Mehrspieler (online_scenes.py) und Spind (locker_scene.py)
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)
@@ -316,6 +332,7 @@ server/   Training und Mehrspieler-Server
   champion_store.py  Speicher für den Champion: MySQL-Datenbank oder Dateien
   multiplayer_server.py  Mehrspieler-Server: Netzwerk-Teil (WebSockets, Takt, Web-Anfragen)
   multiplayer_rooms.py   Logik: Kämpfe, Duell-Partys, Turniere, öffentliche Liste, Statistik
+  accounts.py            Spielerkonten: einmalige Namen, Kronen, Krone, Spind (Datenbank oder Datei)
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)

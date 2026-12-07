@@ -40,11 +40,14 @@ def _now() -> str:
 
 
 def public(account: dict) -> dict:
-    """Was das Spiel über das eigene Konto erfährt (ohne Schlüssel)."""
+    """Was das Spiel über das eigene Konto erfährt (ohne Schlüssel).
+    "outfit" = was der Boxer trägt (mit Krone), "chosen" = was im Spind ausgewählt ist
+    (eine Mütze bleibt ausgewählt, auch wenn die Krone sie gerade verdeckt)."""
     owned = list(account.get("owned", []))
     return {"name": account["name"], "crowns": account.get("crowns", 0), "crown": bool(account.get("crown")),
             "owned": owned, "outfit": accessories.clean_outfit(account.get("outfit", []), owned,
                                                                 bool(account.get("crown"))),
+            "chosen": accessories.clean_outfit(account.get("outfit", []), owned),
             "wins": account.get("wins", 0), "tournaments": account.get("tournaments", 0)}
 
 

@@ -25,7 +25,8 @@ def draw_arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None
     if boxers:
         from shared import player_colors
         mine, volt = player_colors.DEFAULT, player_colors.AI_DEFAULT
-        left, right = player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt)
+        left = player_colors.skin_name("player", mine, app.settings.worn_outfit())
+        right = player_colors.skin_name("ai", volt)
         for x, skin, facing in ((MENU_BOXER_X[0], left, 1), (MENU_BOXER_X[1], right, -1)):
             app.ring.draw_shadow(world, x)
             app.sprites.draw_fighter(world, skin, FighterState.IDLE, x, FLOOR_Y, facing,

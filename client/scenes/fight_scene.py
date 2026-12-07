@@ -66,7 +66,9 @@ class FightScene(Scene):
         from shared import player_colors
         mine = player_colors.pick(random.Random(), {player_colors.AI_DEFAULT})
         mine, volt = player_colors.resolve(mine, player_colors.AI_DEFAULT)
-        self.skins = (player_colors.skin_name("player", mine), player_colors.skin_name("ai", volt))
+        # Krone (Turniersieger) und Accessoires aus dem Spind trägt man auch gegen die KI
+        self.skins = (player_colors.skin_name("player", mine, app.settings.worn_outfit()),
+                      player_colors.skin_name("ai", volt))
         self.colors = (player_colors.rgb(mine), player_colors.rgb(volt))
         self.key_map = build_key_map()
         self.show_states = config.DEBUG_AT_START  # F1: DEBUG-Ansicht ein/aus

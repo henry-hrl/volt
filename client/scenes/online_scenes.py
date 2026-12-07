@@ -1,7 +1,8 @@
-"""Mehrspieler-Bildschirme: Name, Menü, Party erstellen, Beitreten (Code oder öffentliche Liste),
+"""Mehrspieler-Bildschirme: Name (Konto), Menü, Party erstellen, Beitreten (Code oder öffentliche Liste),
 Server-Adresse (aus den Einstellungen), Warteraum, Turnier, Online-Kampf und Ergebnis.
 
-    (beim ersten Mal: Name eingeben ->) Mehrspieler-Menü
+    (beim ersten Mal: Namen beim Server registrieren ->) Mehrspieler-Menü
+        -> Spind (client/scenes/locker_scene.py): Accessoires mit Kronen kaufen und anziehen
         -> Party erstellen (Duell/Turnier, privat/öffentlich) -> Warteraum
         -> Party beitreten: Code eintippen ODER öffentliche Party anklicken -> Warteraum
     Duell:   Warteraum -> Online-Kampf -> Ergebnis -> Revanche / Gegner entfernen / verlassen
@@ -42,13 +43,46 @@ MODE_LABELS = {"duel": "DUELL", "tournament": "TURNIER"}
 OLD_SERVER = "DIESER SERVER IST ZU ALT DAFÜR (BITTE AKTUALISIEREN)"
 KICKED = "DU WURDEST AUS DER PARTY ENTFERNT"
 CTRL = pygame.KMOD_CTRL
+BAD_LOGIN = "Anmeldung fehlgeschlagen"        # wie server/accounts.py
+ACCOUNT_LOST = "DEIN KONTO GIBT ES NICHT MEHR - BITTE NAMEN NEU WÄHLEN"
+ACCOUNT_REFRESH_TICKS = 10 * config.TICKS_PER_SECOND
 
 
 def open_multiplayer(app) -> Scene:
-    """Einstieg vom Titelbildschirm: Beim allerersten Mal wird zuerst nach dem Namen gefragt."""
-    if not app.settings.name_chosen:
+    """Einstieg vom Titelbildschirm: Beim allerersten Mal wird zuerst der Name registriert."""
+    if not app.settings.registered:
         return NameScene(app, first=True)
     return MultiplayerMenuScene(app)
+
+
+def new_client(address: str) -> MultiplayerClient:
+    """Baut die Verbindung (Tests ersetzen diese Funktion durch einen Server ohne Netz)."""
+    return MultiplayerClient(address)
+
+
+def connect(app, factory=None, login: bool = True):
+    """Neue Verbindung zum Mehrspieler-Server. Mit Konto meldet sich das Spiel als Erstes an
+    (der Server antwortet mit "account" – Kronen, Krone, Accessoires)."""
+    client = (factory or new_client)(config.MULTIPLAYER_SERVER)
+    settings = app.settings
+    if login and settings.registered:
+        client.send({"type": "login", "name": settings.player_name, "token": settings.account_token})
+    return client
+
+
+def account_reply(app, message: dict) -> str:
+    """Verarbeitet "account" / "account_error" vom Server und merkt sich den Stand.
+    Gibt eine Fehlermeldung zurück, wenn das Konto ungültig ist (dann muss man neu registrieren)."""
+    settings = app.settings
+    if message.get("type") == "account":
+        settings.remember_account(message)
+        settings.save()
+        return ""
+    if message.get("message") == BAD_LOGIN:
+        settings.forget_account()
+        settings.save()
+        return ACCOUNT_LOST
+    return ""
 
 
 def _arena(scene: Scene, world: pygame.Surface, boxers: bool = True) -> None:
@@ -87,11 +121,14 @@ def _party_options(app) -> dict:
 class MultiplayerMenuScene(Scene):
     music = "menu"
 
-    def __init__(self, app, notice: str = ""):
+    def __init__(self, app, notice: str = "", client_factory=None):
         super().__init__(app)
         self.menu = Menu([("PARTY ERSTELLEN", "create"), ("PARTY BEITRETEN", "join"),
-                          ("NAME ÄNDERN", "name")])
+                          ("SPIND", "locker")])
         self.notice = notice      # kurze Meldung, z. B. nach erfolgreicher Server-Prüfung
+        # Kurz anmelden, um den aktuellen Kronen-Stand zu holen (danach wieder trennen)
+        self.client_factory = client_factory
+        self.account_client = connect(app, client_factory) if app.settings.registered else None
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
@@ -101,11 +138,38 @@ class MultiplayerMenuScene(Scene):
             self.next_scene = CreatePartyScene(self.app)
         elif choice == "join":
             self.next_scene = JoinScene(self.app)
-        elif choice == "name":
-            self.next_scene = NameScene(self.app)
+        elif choice == "locker":
+            from client.scenes.locker_scene import LockerScene
+            self.next_scene = LockerScene(self.app, client_factory=self.client_factory)
         elif event.key in MENU_BACK:
             from client.scenes.menus import TitleScene
             self.next_scene = TitleScene(self.app)
+        if self.next_scene is not None:
+            self._close_account_client()
+
+    def _close_account_client(self) -> None:
+        if self.account_client is not None:
+            self.account_client.close()
+            self.account_client = None
+
+    def update(self) -> None:
+        super().update()
+        if not self.app.settings.registered:              # Konto ungültig geworden
+            self._close_account_client()
+            scene = NameScene(self.app, first=True)
+            scene.error = ACCOUNT_LOST
+            self.next_scene = scene
+            return
+        client = self.account_client
+        if client is None:
+            return
+        for message in client.poll():
+            if message.get("type") in ("account", "account_error"):
+                account_reply(self.app, message)
+                self._close_account_client()
+                return
+        if client.state in (MultiplayerClient.FAILED, MultiplayerClient.CLOSED)                 or self.tick > ACCOUNT_REFRESH_TICKS:
+            self._close_account_client()
 
     def draw_world(self, world: pygame.Surface) -> None:
         _arena(self, world)
@@ -119,8 +183,10 @@ class MultiplayerMenuScene(Scene):
         panel(ui, pygame.Rect(UI_WIDTH // 2 - 140, 80, 280, 100))
         self.menu.draw(ui, font, UI_WIDTH // 2, 94, self.tick, gap=28)
         panel(ui, pygame.Rect(UI_WIDTH // 2 - 160, 196, 320, 62), border=pal.SLATE)
-        font.draw(ui, f"DEIN NAME: {self.app.settings.player_name}", (UI_WIDTH // 2, 204), pal.WHITE,
-                  align="center")
+        settings = self.app.settings
+        crown = "   KRONE: JA!" if settings.crown else ""
+        font.draw(ui, f"DEIN NAME: {settings.player_name}   KRONEN: {settings.crowns}{crown}",
+                  (UI_WIDTH // 2, 204), pal.YELLOW if settings.crown else pal.WHITE, align="center")
         font.draw(ui, f"SERVER: {config.MULTIPLAYER_SERVER}", (UI_WIDTH // 2, 218), pal.GREY,
                   align="center")
         font.draw(ui, "(SERVER ÄNDERN: TITELMENÜ - EINSTELLUNGEN)", (UI_WIDTH // 2, 232), pal.SLATE,
@@ -237,29 +303,40 @@ class CreatePartyScene(Scene):
 
 # ---------------------------------------------------------------------------
 class NameScene(Scene):
-    """Den eigenen Spielernamen eintippen (erscheint im Kampf, im Turnierbaum und in der Liste)."""
+    """Den eigenen Spielernamen wählen – EINMALIG: Der Server legt ein Konto an, der Name gehört
+    dann nur diesem Spiel (Kronen und Spind hängen daran) und lässt sich nicht mehr ändern."""
 
     music = "menu"
     captures_keys = True
+    TIMEOUT_TICKS = 10 * config.TICKS_PER_SECOND
 
-    def __init__(self, app, first: bool = False):
+    def __init__(self, app, first: bool = True, client_factory=None):
         super().__init__(app)
-        self.first = first             # erster Besuch im Mehrspieler: Name wird abgefragt
-        self.text = "" if first and not app.settings.name_chosen else app.settings.player_name
+        self.first = first
+        # Wer schon einen Namen hatte (ältere Version), bekommt ihn vorgeschlagen
+        self.text = app.settings.player_name if app.settings.name_chosen else ""
         self.error = ""
+        self.client_factory = client_factory
+        self.client = None           # Verbindung, solange der Server den Namen prüft
+        self.sent_tick = 0
+
+    @property
+    def waiting(self) -> bool:
+        return self.client is not None
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
-        self.error = ""
         if event.key == pygame.K_ESCAPE:
-            if self.first:
-                from client.scenes.menus import TitleScene
-                self.next_scene = TitleScene(self.app)
-            else:
-                self.next_scene = MultiplayerMenuScene(self.app)
-        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-            self._save()
+            self._stop_waiting()
+            from client.scenes.menus import TitleScene
+            self.next_scene = TitleScene(self.app)
+            return
+        if self.waiting:
+            return
+        self.error = ""
+        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self._register()
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         elif event.key == pygame.K_DELETE:
@@ -274,17 +351,61 @@ class NameScene(Scene):
             if char in netplay.NAME_CHARS and len(self.text) < config.PLAYER_NAME_LENGTH:
                 self.text += char
 
-    def _save(self) -> None:
-        if not self.text.strip():
+    def _register(self) -> None:
+        name = netplay.clean_name(self.text, "")
+        if not name:
             self.error = "DER NAME DARF NICHT LEER SEIN"
             return
-        settings = self.app.settings
-        settings.player_name = netplay.clean_name(self.text)
-        settings.name_chosen = True
-        settings.save()
+        if len(name) < 2:
+            self.error = "DER NAME BRAUCHT MINDESTENS 2 ZEICHEN"
+            return
         audio.play("menu_select")
-        greeting = f"HALLO {settings.player_name}!" if self.first else f"NAME GESPEICHERT: {settings.player_name}"
-        self.next_scene = MultiplayerMenuScene(self.app, notice=greeting)
+        self.client = connect(self.app, self.client_factory, login=False)
+        self.client.send({"type": "register", "name": name})
+        self.sent_tick = self.tick
+
+    def _stop_waiting(self) -> None:
+        if self.client is not None:
+            self.client.close()
+            self.client = None
+
+    def update(self) -> None:
+        super().update()
+        client = self.client
+        if client is None:
+            return
+        for message in client.poll():
+            kind = message.get("type")
+            if kind == "account" and message.get("token"):
+                self._registered(message)
+                return
+            if kind == "account_error":
+                self.error = str(message.get("message", "FEHLER")).upper()
+                self._stop_waiting()
+                return
+            if kind == "error":
+                text = message.get("message", "FEHLER")
+                self.error = OLD_SERVER if text == "Unbekannte Nachricht" else str(text).upper()
+                self._stop_waiting()
+                return
+        if client.state in (MultiplayerClient.FAILED, MultiplayerClient.CLOSED):
+            self.error = "SERVER NICHT ERREICHBAR - BITTE SPÄTER NOCHMAL"
+            self._stop_waiting()
+        elif self.tick - self.sent_tick > self.TIMEOUT_TICKS:
+            self.error = "DER SERVER ANTWORTET NICHT - BITTE SPÄTER NOCHMAL"
+            self._stop_waiting()
+
+    def _registered(self, message: dict) -> None:
+        settings = self.app.settings
+        settings.player_name = netplay.clean_name(message.get("name"), settings.player_name)
+        settings.account_token = str(message["token"])
+        settings.name_chosen = True
+        settings.remember_account(message)
+        settings.save()
+        self._stop_waiting()
+        audio.play("menu_select")
+        self.next_scene = MultiplayerMenuScene(self.app, notice=f"HALLO {settings.player_name}!",
+                                               client_factory=self.client_factory)
 
     def draw_world(self, world: pygame.Surface) -> None:
         _arena(self, world, boxers=False)
@@ -292,30 +413,32 @@ class NameScene(Scene):
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
         dim(ui, 150)
-        title = "WIE HEISST DU?" if self.first else "DEIN NAME"
-        font.draw(ui, title, (UI_WIDTH // 2, 30), pal.YELLOW, scale=4, align="center")
-        if self.first:
-            font.draw(ui, "FÜR DEN MEHRSPIELER BRAUCHST DU EINEN NAMEN. ER WIRD GESPEICHERT.",
-                      (UI_WIDTH // 2, 74), pal.WHITE, align="center")
-            font.draw(ui, "ÄNDERN KANNST DU IHN SPÄTER IM MEHRSPIELER-MENÜ.", (UI_WIDTH // 2, 88),
-                      pal.GREY, align="center")
+        font.draw(ui, "WIE HEISST DU?", (UI_WIDTH // 2, 30), pal.YELLOW, scale=4, align="center")
+        font.draw(ui, "FÜR DEN MEHRSPIELER BRAUCHST DU EINEN EIGENEN NAMEN.",
+                  (UI_WIDTH // 2, 74), pal.WHITE, align="center")
+        font.draw(ui, "JEDEN NAMEN GIBT ES NUR EINMAL - ÄNDERN GEHT DANACH NICHT MEHR.", (UI_WIDTH // 2, 88),
+                  pal.ORANGE, align="center")
         draw_back_button(ui, font)
-        draw_button(ui, font, (UI_WIDTH // 2 - 60, 272, 120, 20), "SPEICHERN", enabled=bool(self.text.strip()))
+        draw_button(ui, font, (UI_WIDTH // 2 - 60, 272, 120, 20), "PRÜFE ..." if self.waiting else "FESTLEGEN",
+                    enabled=bool(self.text.strip()) and not self.waiting)
         box = pygame.Rect(UI_WIDTH // 2 - 150, 104, 300, 50)
         panel(ui, box)
-        cursor = "_" if (self.tick // 20) % 2 == 0 else " "
+        cursor = "_" if (self.tick // 20) % 2 == 0 and not self.waiting else " "
         font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 14), pal.WHITE, scale=3, align="center")
         info = pygame.Rect(60, 170, UI_WIDTH - 120, 64)
         panel(ui, info, border=pal.SLATE)
         font.draw(ui, f"HÖCHSTENS {config.PLAYER_NAME_LENGTH} ZEICHEN: BUCHSTABEN, ZIFFERN, LEERZEICHEN, - UND _",
                   (UI_WIDTH // 2, info.top + 8), pal.GREY, align="center")
-        font.draw(ui, "DEIN NAME STEHT IM KAMPF, IM TURNIERBAUM UND AUF DER WEBSEITE.",
+        font.draw(ui, "MIT DEM NAMEN SAMMELST DU KRONEN: +1 FÜR JEDEN SIEG ONLINE.",
                   (UI_WIDTH // 2, info.top + 21), pal.GREY, align="center")
         font.draw(ui, "DEINE FARBE (HANDSCHUHE UND NAME) LOST DER SERVER IN JEDER PARTY ZUFÄLLIG AUS.",
                   (UI_WIDTH // 2, info.top + 34), pal.GREY, align="center")
         if self.error:
             font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 48), pal.RED, align="center")
-        font.draw(ui, "ENTER: SPEICHERN   ENTF: LEEREN   ESC: ABBRECHEN",
+        elif self.waiting:
+            font.draw(ui, "DER SERVER PRÜFT DEN NAMEN ...", (UI_WIDTH // 2, info.top + 48), pal.GREEN,
+                      align="center")
+        font.draw(ui, "ENTER: FESTLEGEN   ENTF: LEEREN   ESC: ABBRECHEN",
                   (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
 
 
@@ -474,7 +597,7 @@ class JoinScene(Scene):
 
     def __init__(self, app, client: MultiplayerClient | None = None):
         super().__init__(app)
-        self.client = client or MultiplayerClient(config.MULTIPLAYER_SERVER)
+        self.client = client or connect(app)
         self.client.send({"type": "list"})
         self.code = ""
         self.rooms: list[dict] | None = None        # None = noch keine Antwort
@@ -549,6 +672,8 @@ class JoinScene(Scene):
             elif kind == "error":
                 text = message.get("message", "FEHLER")
                 self.error = OLD_SERVER if text == "Unbekannte Nachricht" else text.upper()
+            elif kind in ("account", "account_error"):
+                self.error = account_reply(self.app, message) or self.error
         if not self.error and self.client.state == MultiplayerClient.FAILED:
             self.error = (self.client.error or "Server nicht erreichbar").upper()
         elif not self.error and self.client.state == MultiplayerClient.CLOSED:
@@ -671,7 +796,7 @@ class LobbyScene(Scene):
         self.code = code or ""
         self.role = 1 if self.joining else 0
         self.public = bool(create and create.get("public"))
-        self.client = client or MultiplayerClient(config.MULTIPLAYER_SERVER)
+        self.client = client or connect(app)
         self.status = "VERBINDE MIT DEM SERVER ..."
         self.error = ""
         self.in_party = False
@@ -716,7 +841,7 @@ class LobbyScene(Scene):
                 audio.play("menu_select")
                 self.next_scene = OnlineFightScene(self.app, self.client, message["role"], self.code,
                                                    opponent=message.get("opponent"),
-                                                   colors=message.get("colors"))
+                                                   colors=message.get("colors"), outfits=message.get("outfits"))
                 return
             elif kind == "error":
                 self.error = message.get("message", "FEHLER").upper()
@@ -724,6 +849,8 @@ class LobbyScene(Scene):
                 self.error = "DER MITSPIELER IST GEGANGEN"
             elif kind == "kicked":
                 self.error = KICKED
+            elif kind in ("account", "account_error"):
+                self.error = account_reply(self.app, message) or self.error
         if not self.error and self.client.state == MultiplayerClient.FAILED:
             self.error = (self.client.error or "Server nicht erreichbar").upper()
         elif not self.error and self.client.state == MultiplayerClient.CLOSED:
@@ -878,7 +1005,7 @@ class TournamentScene(Scene):
                                                    opponent=message.get("opponent"),
                                                    tournament=self.state,
                                                    round_name=message.get("round", ""),
-                                                   colors=message.get("colors"))
+                                                   colors=message.get("colors"), outfits=message.get("outfits"))
                 return
             elif kind == "kicked":
                 self.error = "DU WURDEST AUS DEM TURNIER ENTFERNT"
@@ -1054,14 +1181,11 @@ class OnlineFightScene(FightScene):
 
     def __init__(self, app, client: MultiplayerClient, role: int, code: str,
                  opponent: str | None = None, tournament: dict | None = None, round_name: str = "",
-                 colors: list | None = None):
+                 colors: list | None = None, outfits: list | None = None):
         Scene.__init__(self, app)            # bewusst NICHT FightScene.__init__ (keine KI nötig)
         self.client = client
         # Spielerfarben (schickt der Server, links/rechts); färben Handschuhe, Hose und Namen
-        left, right = player_colors.resolve(*(colors or ("blau", "rot"))[:2])
-        self.color_keys = (left, right)
-        self.skins = (player_colors.skin_name("player", left), player_colors.skin_name("player2", right))
-        self.colors = (player_colors.rgb(left), player_colors.rgb(right))
+        self.set_looks(colors or ("blau", "rot"), outfits)
         self.role = role                     # 0 = ich bin links, 1 = ich bin rechts
         self.code = code
         self.opponent = opponent             # Name des Gegners (ältere Server schicken keinen)
@@ -1083,6 +1207,16 @@ class OnlineFightScene(FightScene):
         self.opponent_wants_rematch = False  # kam schon während des K.O.-Bildschirms an
         self.ping_ms: float | None = None    # Weg zum Server und zurück (gemessen, geglättet)
         self.left_bot = None
+
+    def set_looks(self, colors, outfits=None) -> None:
+        """Farben und Accessoires (Krone, Spind) beider Boxer, wie der Server sie schickt."""
+        left, right = player_colors.resolve(*list(colors)[:2])
+        outfits = list(outfits or ())[:2] + [[], []]
+        self.color_keys = (left, right)
+        self.outfits = (outfits[0] or [], outfits[1] or [])
+        self.skins = (player_colors.skin_name("player", left, self.outfits[0]),
+                      player_colors.skin_name("player2", right, self.outfits[1]))
+        self.colors = (player_colors.rgb(left), player_colors.rgb(right))
 
     @property
     def names(self) -> tuple[str, str]:
@@ -1281,16 +1415,13 @@ class SpectateScene(OnlineFightScene):
         kind = message.get("type")
         if kind == "watching":
             self.watch_names = tuple(message.get("names", self.watch_names))
-            left, right = player_colors.resolve(*(message.get("colors") or self.color_keys))
-            self.color_keys = (left, right)
-            self.skins = (player_colors.skin_name("player", left), player_colors.skin_name("player2", right))
-            self.colors = (player_colors.rgb(left), player_colors.rgb(right))
+            self.set_looks(message.get("colors") or self.color_keys, message.get("outfits"))
         elif kind == "start":                   # mein eigener Kampf beginnt
             audio.play("bell")
             self.next_scene = OnlineFightScene(self.app, self.client, message["role"], self.code,
                                                opponent=message.get("opponent"), tournament=self.tournament,
                                                round_name=message.get("round", ""),
-                                               colors=message.get("colors"))
+                                               colors=message.get("colors"), outfits=message.get("outfits"))
         elif kind == "tournament":
             self.tournament = message
             fixtures = (message.get("rounds") or [[]])[message.get("round", 0)] if message.get("rounds") else []
@@ -1383,7 +1514,7 @@ class OnlineResultScene(ResultScene):
                 self.next_scene = OnlineFightScene(
                     self.app, self.client, message["role"], self.code,
                     opponent=message.get("opponent"), tournament=self.tournament,
-                    round_name=message.get("round", ""), colors=message.get("colors"))
+                    round_name=message.get("round", ""), colors=message.get("colors"), outfits=message.get("outfits"))
                 return
             if kind == "tournament":
                 self.tournament = message

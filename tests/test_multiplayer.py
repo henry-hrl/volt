@@ -284,7 +284,7 @@ def test_title_leads_to_multiplayer_menu(app):
     key(title, pygame.K_DOWN)
     key(title, pygame.K_RETURN)
     assert isinstance(title.next_scene, NameScene) and title.next_scene.first   # erst der Name
-    app.settings.name_chosen = True
+    app.settings.account_token = "abc"                                          # Konto vorhanden
     title = TitleScene(app)
     key(title, pygame.K_DOWN)
     key(title, pygame.K_RETURN)

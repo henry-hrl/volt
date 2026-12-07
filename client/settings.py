@@ -37,6 +37,25 @@ class Settings:
     name_chosen: bool = False     # hat der Spieler seinen Namen schon selbst eingegeben?
     tutorial_done: bool = False   # Tutorial gesehen (oder übersprungen)? Sonst startet es von selbst
     share_fights: bool = True     # Kämpfe gegen die KI an den Server schicken (Champion lernt daraus)
+    # Spielerkonto auf dem Mehrspieler-Server: der Name gehört dann nur diesem Spiel.
+    # Der Schlüssel ist wie ein Passwort – wer ihn hat, spielt unter diesem Namen.
+    account_token: str = ""
+    # Zuletzt vom Server gemeldeter Stand (damit Krone und Accessoires auch offline gegen die KI
+    # zu sehen sind). outfit = im Spind ausgewählt (ohne Krone), siehe worn_outfit()
+    crowns: int = 0
+    crown: bool = False
+    owned: list = field(default_factory=list)
+    outfit: list = field(default_factory=list)
+
+    @property
+    def registered(self) -> bool:
+        """Hat dieses Spiel ein Konto (einmaligen Namen) auf dem Mehrspieler-Server?"""
+        return bool(self.account_token)
+
+    def worn_outfit(self) -> list[str]:
+        """Was der eigene Boxer trägt: Spind-Auswahl, als Turniersieger mit Krone."""
+        from shared.accessories import clean_outfit
+        return clean_outfit(self.outfit, self.owned, self.crown)
     controls: dict = field(default_factory=lambda: dict(DEFAULT_CONTROLS))
 
     # ------------------------------------------------------------ Laden/Speichern
@@ -61,6 +80,10 @@ class Settings:
         settings.tutorial_done = bool(data.get("tutorial_done", True))
         settings.name_chosen = bool(data.get("name_chosen",
                                              settings.player_name != DEFAULTS["player_name"]))
+        token = data.get("account_token")
+        if isinstance(token, str) and token.isalnum() and len(token) <= 128:
+            settings.account_token = token
+        settings.remember_account(data)
         address = data.get("multiplayer_server")
         if isinstance(address, str) and valid_address(address):
             settings.multiplayer_server = address
@@ -68,6 +91,27 @@ class Settings:
             if control in settings.controls and isinstance(key, str) and _valid_key(key):
                 settings.controls[control] = key
         return settings
+
+    def remember_account(self, account: dict) -> None:
+        """Übernimmt Kronen, Krone, gekaufte und getragene Accessoires (vom Server oder aus der Datei)."""
+        from shared.accessories import ITEMS, clean_outfit
+        try:
+            self.crowns = max(0, int(account.get("crowns", self.crowns)))
+        except (TypeError, ValueError):
+            pass
+        self.crown = bool(account.get("crown", self.crown))
+        owned = account.get("owned", self.owned)
+        if isinstance(owned, list):
+            self.owned = [item for item in dict.fromkeys(owned) if item in ITEMS]
+        outfit = account.get("chosen", account.get("outfit", self.outfit))
+        if isinstance(outfit, list):
+            self.outfit = clean_outfit(outfit, self.owned)
+
+    def forget_account(self) -> None:
+        """Konto ungültig (z. B. Server-Daten gelöscht): Name muss neu registriert werden."""
+        self.account_token = ""
+        self.name_chosen = False
+        self.crowns, self.crown, self.owned, self.outfit = 0, False, [], []
 
     def save(self) -> None:
         config.SETTINGS_FILE.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False),
@@ -85,7 +129,8 @@ class Settings:
 
     def reset(self) -> None:
         """Ton, DEBUG-Ansicht und Tasten auf Standard zurück. Name und Server bleiben."""
-        keep = {key: getattr(self, key) for key in ("player_name", "name_chosen", "tutorial_done", "multiplayer_server")}
+        keep = {key: getattr(self, key) for key in ("player_name", "name_chosen", "tutorial_done", "multiplayer_server",
+                                                    "account_token", "crowns", "crown", "owned", "outfit")}
         defaults = Settings()
         self.__dict__.update(defaults.__dict__)
         self.__dict__.update(keep)

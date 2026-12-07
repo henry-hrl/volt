@@ -61,6 +61,9 @@ def resolve(left: str, right: str) -> tuple[str, str]:
     return left, right
 
 
-def skin_name(base: str, color: str) -> str:
-    """Name des eingefärbten Boxers für die Sprites, z. B. "player-rot"."""
-    return f"{base}-{clean(color)}"
+def skin_name(base: str, color: str, outfit=()) -> str:
+    """Name des eingefärbten Boxers für die Sprites, z. B. "player-rot" – mit Accessoires aus dem
+    Spind z. B. "player-rot~brille+krone" (siehe shared/accessories.py)."""
+    from shared.accessories import ITEMS, CROWN, outfit_text
+    outfit = [key for key in (outfit or ()) if key in ITEMS or key == CROWN]
+    return f"{base}-{clean(color)}" + (f"~{outfit_text(outfit)}" if outfit else "")

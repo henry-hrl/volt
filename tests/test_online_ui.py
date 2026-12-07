@@ -80,12 +80,13 @@ def tournament_state(**changes) -> dict:
 
 # ------------------------------------------------------------------ Menü
 def test_menu_offers_all_multiplayer_options(app, monkeypatch):
-    monkeypatch.setattr("client.scenes.online_scenes.MultiplayerClient", lambda *a: FakeClient())
+    from client.scenes.locker_scene import LockerScene
+    monkeypatch.setattr("client.scenes.online_scenes.new_client", lambda *a: FakeClient())
     menu = MultiplayerMenuScene(app)
     labels = [label for label, _ in menu.menu.items]
-    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "NAME ÄNDERN"]   # zurück: Knopf oben links
+    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "SPIND"]   # zurück: Knopf oben links
     render(menu)
-    targets = {0: CreatePartyScene, 1: JoinScene, 2: NameScene}
+    targets = {0: CreatePartyScene, 1: JoinScene, 2: LockerScene}
     for index, scene_class in targets.items():
         menu = MultiplayerMenuScene(app)
         menu.menu.selected = index
@@ -145,16 +146,13 @@ def test_old_server_without_names_still_works(app):
 
 
 # --------------------------------------------------------------------- Name
-def test_name_is_typed_cleaned_and_saved(app):
+def test_name_is_typed_and_cleaned(app):
+    # Registrieren beim Server: tests/test_locker.py
     scene = NameScene(app)
     key(scene, pygame.K_DELETE)
     for char in "Henry<>!":
         key(scene, pygame.K_UNKNOWN, unicode=char)
     assert scene.text == "HENRY"
-    key(scene, pygame.K_RETURN)
-    assert app.settings.player_name == "HENRY"
-    assert json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))["player_name"] == "HENRY"
-    assert isinstance(scene.next_scene, MultiplayerMenuScene)
     empty = NameScene(app)
     key(empty, pygame.K_DELETE)
     key(empty, pygame.K_RETURN)

@@ -44,9 +44,16 @@ def now() -> str:
 
 
 # ------------------------------------------------------------------ Zugangsdaten
+OFFLINE_VALUES = ("aus", "off", "keine", "none")
+
+
 def database_url() -> str:
-    """Die Datenbank-Adresse: Umgebungsvariable CHAMPION_DB oder Datei champion_db.txt."""
+    """Die Datenbank-Adresse: Umgebungsvariable CHAMPION_DB oder Datei champion_db.txt.
+    CHAMPION_DB=aus schaltet die Datenbank ab (z. B. auf dem Raspberry Pi ohne Internet) –
+    dann liegt alles in Dateien, auch wenn eine champion_db.txt im Ordner liegt."""
     url = os.environ.get("CHAMPION_DB", "").strip()
+    if url.lower() in OFFLINE_VALUES:
+        return ""
     if not url and DB_FILE.exists():
         lines = [line.strip() for line in DB_FILE.read_text(encoding="utf-8").splitlines()]
         url = next((line for line in lines if line and not line.startswith("#")), "")

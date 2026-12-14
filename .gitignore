@@ -1,6 +1,7 @@
 # Python-Umgebung und Zwischendateien
 .venv/
 venv/
+.venv-pi/
 __pycache__/
 *.pyc
 .pytest_cache/

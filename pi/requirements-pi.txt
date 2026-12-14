@@ -1,0 +1,5 @@
+# Nur was der Mehrspieler-Server braucht (kein pygame) - für den Raspberry Pi (pi/einrichten.sh)
+websockets>=14.0
+numpy>=1.26
+matplotlib>=3.8
+PyMySQL>=1.1

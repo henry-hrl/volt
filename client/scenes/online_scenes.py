@@ -409,6 +409,7 @@ class NameScene(Scene):
         settings = self.app.settings
         settings.player_name = netplay.clean_name(message.get("name"), settings.player_name)
         settings.account_token = str(message["token"])
+        settings.account_server = settings.multiplayer_server.lower()   # Konto gilt nur hier
         settings.name_chosen = True
         settings.remember_account(message)
         settings.save()
@@ -489,6 +490,9 @@ class ServerAddressScene(Scene):
             self._back()
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             self._start_check()
+        elif event.key == pygame.K_F2:        # Raspberry Pi mit eigenem WLAN
+            self.text = config.PI_SERVER_ADDRESS
+            self._start_check()
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         elif event.key == pygame.K_DELETE:
@@ -564,6 +568,7 @@ class ServerAddressScene(Scene):
         draw_back_button(ui, font, "< ABBRECHEN" if self.check else "< ZURÜCK")
         if self.check is None:
             draw_button(ui, font, (40, 80, 110, 18), "EINFÜGEN", keys=((pygame.K_v, CTRL),))
+            draw_button(ui, font, (UI_WIDTH // 2 - 85, 80, 150, 18), "PI-WLAN (F2)", keys=(pygame.K_F2,))
             draw_button(ui, font, (UI_WIDTH - 220, 80, 180, 18), "PRÜFEN UND SPEICHERN")
         box = pygame.Rect(40, 106, UI_WIDTH - 80, 44)
         panel(ui, box, border=pal.SLATE if self.check else pal.YELLOW)
@@ -581,7 +586,7 @@ class ServerAddressScene(Scene):
             return
         font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
                   (UI_WIDTH // 2, 170), pal.GREY, align="center")
-        font.draw(ui, "IM INTERNET (FPS.MS): MEIN-SERVER.HOSTEDBYFPS.COM",
+        font.draw(ui, f"IM INTERNET (FPS.MS): MEIN-SERVER.HOSTEDBYFPS.COM   PI-WLAN: {config.PI_SERVER_ADDRESS}",
                   (UI_WIDTH // 2, 184), pal.GREY, align="center")
         font.draw(ui, "BEIM SPEICHERN WIRD GEPRÜFT, OB DER SERVER ERREICHBAR IST.",
                   (UI_WIDTH // 2, 198), pal.GREY, align="center")

@@ -115,6 +115,12 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
    (oder mit Strg+V einfügen), unten die Liste der öffentlichen Partys – auswählen und Enter oder
    einfach anklicken.
 
+**Raspberry Pi mit eigenem WLAN:** Ein Raspberry Pi kann Server *und* WLAN zugleich sein – die
+Laptops verbinden sich mit seinem WLAN, ganz ohne Internet und Firewall-Freigaben. Einrichten
+mit `bash pi/einrichten.sh` auf dem Pi, im Spiel dann **EINSTELLUNGEN → SERVER → PI-WLAN**
+(oder F2). Schritt für Schritt: [pi/ANLEITUNG.md](pi/ANLEITUNG.md). Jeder Server hat eigene
+Konten; das Spiel merkt sich die Konten aller Server, beim Wechsel geht nichts verloren.
+
 **Spieler entfernen (kicken):** Im Turnier-Warteraum hat der Ersteller neben jedem Teilnehmer ein
 **X** zum Anklicken. Im Duell gibt es für den Ersteller nach dem Kampf **GEGNER ENTFERNEN** – die
 Party wartet dann mit demselben Code auf einen neuen Mitspieler. Wer entfernt wurde, sieht eine
@@ -353,6 +359,7 @@ server/   Training und Mehrspieler-Server
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
 tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
+pi/                      Raspberry Pi als Server mit eigenem WLAN (einrichten.sh, status.sh, ANLEITUNG.md)
 downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
 app.py                   Startdatei für Hoster, die app.py starten (z. B. fps.ms)
 live_daten/              Champion-Training auf dem Server (entsteht dort, nicht im Git)

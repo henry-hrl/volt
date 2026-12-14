@@ -166,6 +166,8 @@ MUSIC_VOLUME = 0.35
 # ---------------------------------------------------------------------------
 MULTIPLAYER_BIND = "0.0.0.0"              # der Server lauscht auf allen Netzwerk-Adressen
 MULTIPLAYER_PORT = 8766
+# Raspberry Pi mit eigenem WLAN (pi/einrichten.sh): Der Pi hat in seinem WLAN immer diese Adresse
+PI_SERVER_ADDRESS = "10.42.0.1:8766"
 MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verbindet (einstellbar)
 # Voreinstellung (die EXE bringt ihre eigene mit, siehe client/userdata.py)
 MULTIPLAYER_SERVER_DEFAULT = MULTIPLAYER_SERVER

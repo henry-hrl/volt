@@ -22,6 +22,9 @@ DEFAULTS = {
     "player_name": "SPIELER",
 }
 RESERVED_KEYS = {"f11"}   # F11 bleibt immer Vollbild
+# Ein Konto gilt nur auf EINEM Server (fps.ms, Raspberry Pi, ...). Diese Werte gehören zum Konto
+# und werden beim Wechsel der Server-Adresse getauscht (siehe Settings.use_server).
+ACCOUNT_FIELDS = ("player_name", "name_chosen", "account_token", "crowns", "crown", "owned", "outfit")
 
 
 @dataclass
@@ -46,6 +49,8 @@ class Settings:
     crown: bool = False
     owned: list = field(default_factory=list)
     outfit: list = field(default_factory=list)
+    account_server: str = ""      # zu welchem Server das Konto oben gehört
+    saved_accounts: dict = field(default_factory=dict)   # Konten der anderen Server (Adresse -> Werte)
 
     @property
     def registered(self) -> bool:
@@ -80,13 +85,17 @@ class Settings:
         settings.tutorial_done = bool(data.get("tutorial_done", True))
         settings.name_chosen = bool(data.get("name_chosen",
                                              settings.player_name != DEFAULTS["player_name"]))
-        token = data.get("account_token")
-        if isinstance(token, str) and token.isalnum() and len(token) <= 128:
-            settings.account_token = token
-        settings.remember_account(data)
+        settings._restore_account(data)
         address = data.get("multiplayer_server")
         if isinstance(address, str) and valid_address(address):
             settings.multiplayer_server = address
+        server = data.get("account_server")
+        # ältere Dateien kennen das Feld nicht: das Konto gehört zum eingestellten Server
+        settings.account_server = server if isinstance(server, str) and server \
+            else settings.multiplayer_server.lower()
+        saved = data.get("saved_accounts")
+        if isinstance(saved, dict):
+            settings.saved_accounts = {str(k): v for k, v in saved.items() if isinstance(v, dict)}
         for control, key in dict(data.get("controls", {})).items():
             if control in settings.controls and isinstance(key, str) and _valid_key(key):
                 settings.controls[control] = key
@@ -107,6 +116,33 @@ class Settings:
         if isinstance(outfit, list):
             self.outfit = clean_outfit(outfit, self.owned)
 
+    def _restore_account(self, data: dict) -> None:
+        """Liest Name, Schlüssel, Kronen ... eines Kontos (aus der Datei oder saved_accounts)."""
+        from shared.netplay import clean_name
+        token = data.get("account_token")
+        self.account_token = token if isinstance(token, str) and token.isalnum() and len(token) <= 128 else ""
+        if "player_name" in data:
+            self.player_name = clean_name(data.get("player_name"), self.player_name)
+        if "name_chosen" in data:
+            self.name_chosen = bool(data.get("name_chosen"))
+        self.remember_account(data)
+
+    def use_server(self, address: str) -> None:
+        """Server-Adresse gewechselt: Das Konto des alten Servers wird weggelegt, das des neuen
+        geholt. Gibt es dort noch keins, muss man sich dort einmal einen Namen holen (der bisherige
+        Name wird vorgeschlagen). So verliert man beim Wechsel fps.ms <-> Pi nichts."""
+        key = address.strip().lower()
+        current = self.account_server.strip().lower()
+        if key == current:
+            return
+        if current and self.account_token:
+            self.saved_accounts[current] = {name: getattr(self, name) for name in ACCOUNT_FIELDS}
+        stored = self.saved_accounts.pop(key, None)
+        self.account_token, self.crowns, self.crown, self.owned, self.outfit = "", 0, False, [], []
+        if stored:
+            self._restore_account(stored)
+        self.account_server = key
+
     def forget_account(self) -> None:
         """Konto ungültig (z. B. Server-Daten gelöscht): Name muss neu registriert werden."""
         self.account_token = ""
@@ -124,13 +160,15 @@ class Settings:
         config.DEBUG_AT_START = self.debug_at_start
         config.DEBUG_SIZE = self.debug_size
         config.MULTIPLAYER_SERVER = self.multiplayer_server
+        self.use_server(self.multiplayer_server)       # passendes Konto für diesen Server
         config.CONTROLS.clear()
         config.CONTROLS.update(self.controls)
 
     def reset(self) -> None:
         """Ton, DEBUG-Ansicht und Tasten auf Standard zurück. Name und Server bleiben."""
         keep = {key: getattr(self, key) for key in ("player_name", "name_chosen", "tutorial_done", "multiplayer_server",
-                                                    "account_token", "crowns", "crown", "owned", "outfit")}
+                                                    "account_token", "crowns", "crown", "owned", "outfit",
+                                                    "account_server", "saved_accounts")}
         defaults = Settings()
         self.__dict__.update(defaults.__dict__)
         self.__dict__.update(keep)

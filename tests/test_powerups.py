@@ -84,8 +84,7 @@ def test_the_fight_pauses_for_a_minigame_and_continues():
     for _ in range((rules.SECONDS[challenge.kind] + 4) * TPS):
         party.match.tick()
     over = host.last("challenge_over")
-    if challenge.kind != "tictactoe":                                     # (Zufallszüge können gewinnen)
-        assert over["winner"] is None and over["reason"] == "ZEIT IST UM"   # niemand: Zeit um
+    assert over["winner"] is None and over["reason"] == "ZEIT IST UM"       # niemand: Zeit um
     assert engine.tick_count > frozen[0]                                  # weiter geht's
 
 
@@ -117,47 +116,6 @@ def test_typing_ignores_case_and_spaces():
     manager.handle(guest, {"type": "answer", "id": challenge.number, "text": "  " + challenge.answer.lower()})
     assert guest.last("challenge_over")["winner"] == 1
     assert party.match.engine.fighters[1].stamina == config.MAX_STAMINA
-
-
-def test_tictactoe_against_each_other():
-    manager, party, host, guest = duel()
-    director = party.match.powerups
-    challenge = director.start("tictactoe", "kraft")
-    challenge.turn = 0
-    players = (host, guest)
-    for role, cell in ((0, 0), (1, 3), (0, 1), (1, 4)):
-        manager.handle(players[1 - role], {"type": "answer", "id": challenge.number, "cell": 8})  # nicht dran
-        manager.handle(players[role], {"type": "answer", "id": challenge.number, "cell": cell})
-    assert host.last("challenge_update")["board"] == "XX.OO...."
-    manager.handle(host, {"type": "answer", "id": challenge.number, "cell": 2})                  # Reihe!
-    over = guest.last("challenge_over")
-    assert over["winner"] == 0 and over["board"] == "XXXOO...."
-    engine = party.match.engine
-    assert engine.damage_factor[0] == config.POWERUP_POWER_FACTOR
-    assert party.match.powerups.buffs()[0] == {"kraft": config.POWERUP_POWER_SECONDS}
-
-
-def test_tictactoe_moves_for_a_sleeping_player():
-    manager, party, host, guest = duel()
-    director = party.match.powerups
-    challenge = director.start("tictactoe", "schild")
-    for _ in range(rules.TURN_SECONDS * TPS + 1):
-        party.match.tick()
-    assert challenge.board.count(rules.EMPTY) == 8
-
-
-def test_tictactoe_draw_gives_nothing():
-    manager, party, host, guest = duel()
-    director = party.match.powerups
-    challenge = director.start("tictactoe", "schild")
-    challenge.turn = 0
-    players = (host, guest)
-    role = 0
-    for cell in (0, 1, 2, 4, 3, 5, 7, 6, 8):            # X O X / X O O / O X X
-        manager.handle(players[role], {"type": "answer", "id": challenge.number, "cell": cell})
-        role = 1 - role
-    over = host.last("challenge_over")
-    assert over["winner"] is None and over["reason"] == "UNENTSCHIEDEN"
 
 
 def test_power_and_shield_run_out_in_fight_time():
@@ -235,8 +193,15 @@ def test_math_tasks_are_solvable():
         question, answer = rules.math_task(rng)
         a, op, b = question.split()
         assert str(eval(f"{a}{'*' if op == 'x' else op}{b}")) == answer and int(answer) > 0
-    assert rules.ttt_winner("XXX......") == "X" and rules.ttt_winner("XOXXOOOXX") == "draw"
-    assert rules.ttt_winner("XO.......") is None and rules.ttt_line("..O.O.O..") == (2, 4, 6)
+
+
+def test_only_quick_minigames():
+    """Tic-Tac-Toe gibt es nicht mehr (dauerte zu lange, Unentschieden möglich)."""
+    assert set(rules.GAMES) == {"mathe", "tippen"}
+    director = PowerupDirector(type("M", (), {"reset_inputs": lambda self: None, "players": [],
+                                              "spectators": []})(), random.Random(1))
+    director._send = lambda message: None
+    assert {director.start().kind for _ in range(40)} == {"mathe", "tippen"}
 
 
 # ------------------------------------------------------------------ im Spiel
@@ -278,7 +243,7 @@ def test_the_game_shows_the_minigame_and_sends_the_answer(app):
     for scene in (left, right):
         scene.update()
         assert scene.minigame is not None and scene.playing_minigame
-        assert scene.captures_keys and scene.mouse_enabled
+        assert scene.captures_keys
     render(left, ticks=2)
     typing_key(left, "9")
     typing_key(left, "9")
@@ -317,34 +282,6 @@ def test_typing_minigame_colors_and_keys(app):
     typing_key(left, key=pygame.K_RETURN)
     left.update()
     assert left.minigame.result["winner"] == 0
-
-
-def test_tictactoe_in_the_game(app):
-    import pygame
-    from client import mouse
-    from tests.test_online_ui import render
-    manager, party, host, guest = duel()
-    left, right = online_pair(app, manager, party.code, host, guest)
-    challenge = party.match.powerups.start("tictactoe", "heilung")
-    challenge.turn = 0
-    left.update(), right.update()
-    left.minigame.turn = right.minigame.turn = 0
-    typing_key(right, key=pygame.K_5)                     # nicht dran: nichts passiert
-    assert challenge.board == rules.EMPTY * 9
-    typing_key(left, key=pygame.K_5)                      # Mitte
-    assert challenge.board[4] == "X"
-    right.update()
-    assert right.minigame.my_turn and right.minigame.board[4] == "X"
-    mouse.begin_frame(right)
-    render(right, ticks=1)
-    spots = [s for s in mouse.spots() if s.action is not None]
-    assert len(spots) == 8                                # alle freien Felder anklickbar
-    spots[0].action()
-    assert challenge.board[0] == "O"
-    left.update()
-    typing_key(left, key=pygame.K_RIGHT)
-    typing_key(left, key=pygame.K_RETURN)                 # Cursor 4 -> 5
-    assert challenge.board[5] == "X"
 
 
 def test_spectators_only_watch_the_minigame(app):
@@ -396,25 +333,14 @@ def test_end_to_end_over_the_network(server_address, monkeypatch, kind):
         assert start["powerups"] is True and start["opponent"] == "NETZ GAST"
         challenge = wait_for_message(guest, "challenge", seconds=15)
         assert challenge["kind"] == kind
-        if challenge["kind"] == "tictactoe":
-            board, turn = challenge["board"], challenge["turn"]
-            clients = (host, guest)
-            for cell in (0, 3, 1, 4, 2, 5, 6):      # wer anfängt, gewinnt mit der oberen Reihe
-                clients[turn].send({"type": "answer", "id": challenge["id"], "cell": cell})
-                message = wait_for_message(guest, "challenge_update", seconds=3) if cell != 2 else None
-                if message is None:
-                    break
-                turn = message["turn"]
-            winner = challenge["turn"]
+        assert "answer" not in challenge
+        if challenge["kind"] == "mathe":
+            a, op, b = challenge["question"].split()
+            answer = str(eval(f"{a}{'*' if op == 'x' else op}{b}"))
         else:
-            assert "answer" not in challenge
-            if challenge["kind"] == "mathe":
-                a, op, b = challenge["question"].split()
-                answer = str(eval(f"{a}{'*' if op == 'x' else op}{b}"))
-            else:
-                answer = challenge["question"]
-            guest.send({"type": "answer", "id": challenge["id"], "text": answer})
-            winner = 1
+            answer = challenge["question"]
+        guest.send({"type": "answer", "id": challenge["id"], "text": answer})
+        winner = 1
         over = wait_for_message(host, "challenge_over", seconds=5)
         assert over["winner"] == winner and over["prize"] in rules.POWERUPS
         state = wait_for_message(host, "state", seconds=6)

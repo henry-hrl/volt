@@ -41,7 +41,7 @@ SIDE_SWAP = {Action.STEP_FORWARD: Action.STEP_BACK, Action.STEP_BACK: Action.STE
 MENU_LEFT = (pygame.K_LEFT, pygame.K_a)
 MENU_RIGHT = (pygame.K_RIGHT, pygame.K_d)
 MODE_LABELS = {"duel": "DUELL", "tournament": "TURNIER"}
-CHALLENGE_MESSAGES = ("challenge_update", "challenge_wrong", "challenge_over")
+CHALLENGE_MESSAGES = ("challenge_wrong", "challenge_over")
 OLD_SERVER = "DIESER SERVER IST ZU ALT DAFÜR (BITTE AKTUALISIEREN)"
 KICKED = "DU WURDEST AUS DER PARTY ENTFERNT"
 CTRL = pygame.KMOD_CTRL
@@ -1270,10 +1270,6 @@ class OnlineFightScene(FightScene):
     @property
     def playing_minigame(self) -> bool:
         return self.minigame is not None and self.minigame.active
-
-    @property
-    def mouse_enabled(self) -> bool:
-        return FightScene.mouse_enabled.fget(self) or self.playing_minigame
 
     @property
     def captures_keys(self) -> bool:

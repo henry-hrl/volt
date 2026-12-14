@@ -28,6 +28,7 @@ from shared.fighter import FighterState
 ITEM_ORDER = sorted(accessories.ITEMS, key=accessories.price)
 SLOT_LABELS = {"kopf": "KOPF", "augen": "AUGEN", "bauch": "BAUCH"}
 PREVIEW_SCALE = 2
+PREVIEW_X = 78           # Boxer in der Vorschau (Welt-Koordinaten)
 
 
 class LockerScene(Scene):
@@ -103,6 +104,22 @@ class LockerScene(Scene):
             chosen = [key for key in chosen if accessories.slot(key) != accessories.slot(item)] + [item]
         return accessories.clean_outfit(chosen, self.app.settings.owned)
 
+    def preview_outfit(self) -> list[str]:
+        """Was der Boxer in der Vorschau trägt: das ausgewählte Teil anprobiert (auch wenn es noch
+        nicht gekauft ist). Eine Mütze wird dabei auch über der Krone gezeigt, sonst sähe man sie nicht."""
+        settings, item = self.app.settings, self.item
+        if item in settings.worn_outfit():
+            return settings.worn_outfit()
+        slot = accessories.slot(item)
+        chosen = [key for key in settings.outfit if key in settings.owned and accessories.slot(key) != slot]
+        crown = settings.crown and slot != accessories.slot(accessories.CROWN)
+        return accessories.clean_outfit(chosen + [item], crown=crown)
+
+    @property
+    def trying_on(self) -> bool:
+        """Probiert der Boxer gerade etwas an, das er (noch) nicht trägt?"""
+        return self.item not in self.app.settings.worn_outfit()
+
     # -------------------------------------------------------------- Logik
     def update(self) -> None:
         super().update()
@@ -137,11 +154,11 @@ class LockerScene(Scene):
     def draw_world(self, world: pygame.Surface) -> None:
         app = self.app
         app.ring.draw_background(world, self.tick, excitement=0.1, logo=False)
-        skin = player_colors.skin_name("player", player_colors.DEFAULT, app.settings.worn_outfit())
+        skin = player_colors.skin_name("player", player_colors.DEFAULT, self.preview_outfit())
         image = app.sprites.frame(skin, frame_name(FighterState.IDLE, self.tick), 1)
         big = pygame.transform.scale(image, (image.get_width() * PREVIEW_SCALE,
                                              image.get_height() * PREVIEW_SCALE))
-        x = 78
+        x = PREVIEW_X
         app.ring.draw_shadow(world, x)
         world.blit(big, (x - ANCHOR_X * PREVIEW_SCALE, FLOOR_Y - ANCHOR_Y * PREVIEW_SCALE + 2))
         app.ring.draw_foreground(world)
@@ -151,6 +168,11 @@ class LockerScene(Scene):
         dim(ui, 90)
         draw_back_button(ui, font)
         font.draw(ui, "SPIND", (UI_WIDTH // 2, 14), pal.YELLOW, scale=5, align="center")
+        if self.trying_on:                   # oben links neben dem Boxer: das wird gerade anprobiert
+            font.draw(ui, "VORSCHAU:", (10, 34), pal.GREY)
+            font.draw(ui, accessories.label(self.item), (10, 46), pal.YELLOW)
+            note = "GEKAUFT" if self.item in settings.owned else "NICHT GEKAUFT"
+            font.draw(ui, note, (10, 58), pal.GREEN if self.item in settings.owned else pal.SLATE)
         box = pygame.Rect(300, 62, 316, 236)
         panel(ui, box)
         font.draw(ui, f"DEINE KRONEN: {settings.crowns}", (box.centerx, box.top + 10), pal.YELLOW,

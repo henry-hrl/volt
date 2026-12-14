@@ -6,7 +6,6 @@ Eingaben an und schickt die Antwort ("answer"). Wer zuerst richtig liegt, bekomm
 
     MATHE       Ergebnis eintippen, ENTER
     TIPPEN      den Text abtippen, ENTER
-    TIC-TAC-TOE Feld mit 1-9 wählen (oder W/A/S/D bzw. Pfeiltasten + ENTER, oder anklicken)
 
 Zuschauer (role None) sehen alles, können aber nicht mitspielen.
 """
@@ -17,7 +16,7 @@ from typing import Callable
 
 import pygame
 
-from client import audio, mouse
+from client import audio
 from client.render import palette as pal
 from client.render.hud import UI_WIDTH, dim, panel
 from client.render.pixel_font import text_size
@@ -26,11 +25,6 @@ from shared import powerups as rules
 
 TPS = config.TICKS_PER_SECOND
 MAX_TYPED = 30
-CELL = 30
-ARROWS = {pygame.K_LEFT: -1, pygame.K_a: -1, pygame.K_RIGHT: 1, pygame.K_d: 1,
-          pygame.K_UP: -3, pygame.K_w: -3, pygame.K_DOWN: 3, pygame.K_s: 3}
-DIGIT_KEYS = {getattr(pygame, f"K_{n}"): n for n in range(1, 10)}
-DIGIT_KEYS.update({getattr(pygame, f"K_KP{n}"): n for n in range(1, 10)})
 
 
 class MinigameOverlay:
@@ -39,15 +33,10 @@ class MinigameOverlay:
         self.kind = message.get("kind", "mathe")
         self.prize = message.get("prize", "")
         self.question = str(message.get("question", ""))
-        self.board = str(message.get("board", rules.EMPTY * 9))
-        self.turn = message.get("turn", 0)
-        self.turn_seconds = message.get("turn_seconds", rules.TURN_SECONDS)
-        self.turn_ticks = self.turn_seconds * TPS
         self.ticks_left = int(message.get("seconds", rules.SECONDS.get(self.kind, 10)) * TPS)
         self.role = role                 # 0/1 = ich spiele mit, None = ich schaue zu
         self.send = send
         self.typed = ""
-        self.cursor = 4                  # Tic-Tac-Toe: ausgewähltes Feld
         self.wrong_ticks = 0             # rotes Aufblitzen nach falscher Antwort
         self.result: dict | None = None  # "challenge_over"
         self.result_ticks = 0
@@ -64,10 +53,6 @@ class MinigameOverlay:
         """Ergebnis ist lange genug zu sehen gewesen: Einblendung kann weg."""
         return self.result is not None and self.result_ticks <= 0
 
-    @property
-    def my_turn(self) -> bool:
-        return self.kind == "tictactoe" and self.active and self.role is not None and self.turn == self.role
-
     def update(self) -> None:
         self.tick += 1
         self.wrong_ticks = max(0, self.wrong_ticks - 1)
@@ -75,9 +60,6 @@ class MinigameOverlay:
             self.result_ticks -= 1
         else:
             self.ticks_left = max(0, self.ticks_left - 1)
-            self.turn_ticks = max(0, self.turn_ticks - 1)
-        if self.kind == "tictactoe" and self.board[self.cursor] != rules.EMPTY and rules.EMPTY in self.board:
-            self.cursor = self.board.index(rules.EMPTY)          # Auswahl immer auf einem freien Feld
 
     def on_message(self, message: dict) -> None:
         if message.get("id") != self.id:
@@ -87,14 +69,8 @@ class MinigameOverlay:
             self.wrong_ticks = TPS // 2
             self.typed = ""
             audio.play("block")
-        elif kind == "challenge_update":
-            self.board = str(message.get("board", self.board))
-            self.turn = message.get("turn", self.turn)
-            self.turn_ticks = self.turn_seconds * TPS
-            audio.play("menu_move")
         elif kind == "challenge_over":
             self.result = message
-            self.board = str(message.get("board", self.board))
             self.result_ticks = int(message.get("seconds", config.POWERUP_RESULT_SECONDS) * TPS)
             won = message.get("winner")
             audio.play("menu_select" if won is not None and won == self.role else "bell")
@@ -102,9 +78,6 @@ class MinigameOverlay:
     # ------------------------------------------------------------ Eingaben
     def handle_key(self, event: pygame.event.Event) -> None:
         if not self.active or self.role is None or event.type != pygame.KEYDOWN:
-            return
-        if self.kind == "tictactoe":
-            self._tictactoe_key(event.key)
             return
         if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             if self.typed.strip():
@@ -122,26 +95,6 @@ class MinigameOverlay:
                 self.typed += char
             elif self.kind == "tippen" and (char.isalnum() or char == " "):
                 self.typed += char
-
-    def _tictactoe_key(self, key: int) -> None:
-        if key in DIGIT_KEYS:
-            self.cursor = DIGIT_KEYS[key] - 1
-            self.choose(self.cursor)
-        elif key in ARROWS:
-            step = ARROWS[key]
-            row, col = divmod(self.cursor, 3)
-            if abs(step) == 1:
-                col = (col + step) % 3
-            else:
-                row = (row + step // 3) % 3
-            self.cursor = row * 3 + col
-        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-            self.choose(self.cursor)
-
-    def choose(self, cell: int) -> None:
-        """Tic-Tac-Toe: Feld setzen (der Server prüft, ob es erlaubt ist)."""
-        if self.my_turn and self.board[cell] == rules.EMPTY:
-            self.send({"type": "answer", "id": self.id, "cell": cell})
 
     # ------------------------------------------------------------ Zeichnen
     def draw(self, ui: pygame.Surface, font, names: tuple[str, str], colors: tuple) -> None:
@@ -162,10 +115,7 @@ class MinigameOverlay:
             pygame.draw.rect(ui, pal.NIGHT, bar)
             pygame.draw.rect(ui, pal.YELLOW, (bar.left, bar.top, int(bar.width * self.ticks_left / total), 3))
         area = pygame.Rect(box.left + 14, box.top + 76, box.width - 28, box.height - 90)
-        if self.kind == "tictactoe":
-            self._draw_tictactoe(ui, font, area, names, colors)
-        else:
-            self._draw_typing(ui, font, area)
+        self._draw_typing(ui, font, area)
         if self.result is not None:
             self._draw_result(ui, font, box, names, colors)
 
@@ -199,41 +149,6 @@ class MinigameOverlay:
         hint = "FALSCH! NOCHMAL ..." if self.wrong_ticks else "ENTER: ABSCHICKEN"
         font.draw(ui, hint, (area.centerx, field.bottom + 8), pal.RED if self.wrong_ticks else pal.GREY,
                   align="center")
-
-    def _draw_tictactoe(self, ui, font, area: pygame.Rect, names, colors) -> None:
-        grid = pygame.Rect(0, 0, CELL * 3, CELL * 3)
-        grid.midtop = (area.centerx, area.top + 2)
-        line = rules.ttt_line(self.board)
-        for cell in range(9):
-            row, col = divmod(cell, 3)
-            rect = pygame.Rect(grid.left + col * CELL, grid.top + row * CELL, CELL - 2, CELL - 2)
-            mark = self.board[cell]
-            highlight = line is not None and cell in line
-            pygame.draw.rect(ui, pal.PURPLE if highlight else pal.BLACK, rect)
-            selected = self.my_turn and cell == self.cursor
-            pygame.draw.rect(ui, pal.YELLOW if selected else pal.SLATE, rect, 2 if selected else 1)
-            if mark in rules.MARKS:
-                role = rules.MARKS.index(mark)
-                font.draw(ui, mark, (rect.centerx + 1, rect.top + 6), colors[role], scale=3, align="center")
-            elif self.my_turn:
-                font.draw(ui, str(cell + 1), (rect.centerx + 1, rect.top + 11), pal.SLATE, align="center")
-            if self.my_turn and mark == rules.EMPTY:
-                mouse.add(rect, keys=(), hover=lambda c=cell: setattr(self, "cursor", c),
-                          action=lambda c=cell: self.choose(c))
-        left = pygame.Rect(area.left, grid.top + 6, grid.left - area.left - 10, 40)
-        right = pygame.Rect(grid.right + 10, grid.top + 6, area.right - grid.right - 10, 40)
-        for role, rect in ((0, left), (1, right)):
-            x, align = (rect.right, "right") if role == 0 else (rect.left, "left")
-            font.draw(ui, rules.MARKS[role], (x, rect.top), colors[role], scale=3, align=align)
-            name = "DU" if role == self.role else names[role]
-            font.draw(ui, name, (x, rect.top + 28), colors[role], align=align)
-            if self.active and self.turn == role:
-                turn_seconds = -(-self.turn_ticks // TPS)
-                text = "DU BIST DRAN" if role == self.role else "IST DRAN"
-                font.draw(ui, f"{text} ({turn_seconds})", (x, rect.top + 42), pal.YELLOW, align=align)
-        if self.role is not None and self.active:
-            font.draw(ui, "1-9, PFEILTASTEN + ENTER ODER KLICKEN", (area.centerx, grid.bottom + 6),
-                      pal.GREY, align="center")
 
     def _draw_result(self, ui, font, box: pygame.Rect, names, colors) -> None:
         result = self.result

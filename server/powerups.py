@@ -4,9 +4,8 @@ Der Ablauf in einem Kampf mit Power-ups (Party-Option):
 
     Kampf läuft --(alle paar Sekunden Kampfzeit)--> PAUSE: Minispiel-Duell
         "challenge"         an beide Boxer (und Zuschauer): Aufgabe, Preis, Zeit
-        "answer"            vom Spiel: Ergebnis / getippter Text / Tic-Tac-Toe-Feld
+        "answer"            vom Spiel: Ergebnis / getippter Text
         "challenge_wrong"   falsche Antwort (kurz gesperrt, dann nochmal)
-        "challenge_update"  Tic-Tac-Toe: neues Brett, wer ist dran
         "challenge_over"    wer gewonnen hat (oder niemand) – das Ergebnis steht kurz da
     --> Kampf geht genau dort weiter (die Uhr stand still)
 
@@ -33,25 +32,15 @@ class Challenge:
         self.number, self.kind, self.prize = number, kind, prize
         self.ticks_left = rules.SECONDS[kind] * TPS
         self.locked = [0, 0]                    # Sperre nach falscher Antwort (Ticks)
-        self.question, self.answer = "", ""
-        self.board, self.turn, self.turn_ticks = "", 0, 0
         if kind == "mathe":
             self.question, self.answer = rules.math_task(rng)
-        elif kind == "tippen":
-            self.question = self.answer = rng.choice(rules.PHRASES)
         else:
-            self.board, self.turn = rules.EMPTY * 9, rng.randrange(2)
-            self.turn_ticks = rules.TURN_SECONDS * TPS
+            self.question = self.answer = rng.choice(rules.PHRASES)
 
     def message(self) -> dict:
         """Was die Spiele bekommen (die Lösung der Rechenaufgabe natürlich nicht)."""
-        message = {"type": "challenge", "id": self.number, "kind": self.kind, "prize": self.prize,
-                   "seconds": self.ticks_left // TPS}
-        if self.kind == "tictactoe":
-            message.update(board=self.board, turn=self.turn, turn_seconds=rules.TURN_SECONDS)
-        else:
-            message["question"] = self.question
-        return message
+        return {"type": "challenge", "id": self.number, "kind": self.kind, "prize": self.prize,
+                "seconds": self.ticks_left // TPS, "question": self.question}
 
 
 class PowerupDirector:
@@ -80,12 +69,6 @@ class PowerupDirector:
         if challenge is not None:
             challenge.ticks_left -= 1
             challenge.locked = [max(0, t - 1) for t in challenge.locked]
-            if challenge.kind == "tictactoe":
-                challenge.turn_ticks -= 1
-                if challenge.turn_ticks <= 0:                    # zu lange gewartet: Zufallszug
-                    free = [i for i, c in enumerate(challenge.board) if c == rules.EMPTY]
-                    self._place(challenge.turn, self.rng.choice(free))
-                    return False
             if challenge.ticks_left <= 0:
                 self._finish(None, "ZEIT IST UM")
             return False
@@ -134,12 +117,6 @@ class PowerupDirector:
         challenge = self.challenge
         if challenge is None or message.get("id") != challenge.number or role not in (0, 1):
             return
-        if challenge.kind == "tictactoe":
-            cell = message.get("cell")
-            if challenge.turn == role and isinstance(cell, int) and 0 <= cell < 9 \
-                    and challenge.board[cell] == rules.EMPTY:
-                self._place(role, cell)
-            return
         if challenge.locked[role]:
             return
         text = str(message.get("text", ""))[:60]
@@ -151,20 +128,6 @@ class PowerupDirector:
             challenge.locked[role] = int(rules.WRONG_LOCK_SECONDS * TPS)
             self._send_to(role, {"type": "challenge_wrong", "id": challenge.number})
 
-    def _place(self, role: int, cell: int) -> None:
-        challenge = self.challenge
-        board = challenge.board
-        challenge.board = board[:cell] + rules.MARKS[role] + board[cell + 1:]
-        result = rules.ttt_winner(challenge.board)
-        if result == "draw":
-            self._finish(None, "UNENTSCHIEDEN")
-        elif result is not None:
-            self._finish(rules.MARKS.index(result), "")
-        else:
-            challenge.turn, challenge.turn_ticks = 1 - role, rules.TURN_SECONDS * TPS
-            self._send({"type": "challenge_update", "id": challenge.number, "board": challenge.board,
-                        "turn": challenge.turn})
-
     def _finish(self, winner: int | None, reason: str) -> None:
         challenge = self.challenge
         self.challenge = None
@@ -174,8 +137,6 @@ class PowerupDirector:
         message = {"type": "challenge_over", "id": challenge.number, "winner": winner,
                    "prize": challenge.prize, "reason": reason, "answer": challenge.answer,
                    "seconds": config.POWERUP_RESULT_SECONDS}
-        if challenge.kind == "tictactoe":
-            message["board"] = challenge.board
         self._send(message)
 
     def give(self, role: int, prize: str) -> None:

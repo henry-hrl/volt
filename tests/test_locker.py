@@ -323,3 +323,17 @@ def test_settings_remember_the_account(app):
     assert loaded.registered and loaded.crowns == 7
     loaded.forget_account()
     assert not loaded.registered and loaded.outfit == []
+
+
+def test_preview_shows_the_selected_item_on_the_boxer(app, manager):
+    from tests.test_online_ui import render
+    locker = open_locker(app, manager, crowns=3, crown=True)
+    app.settings.owned, app.settings.outfit = ["brille"], ["brille"]
+    locker.selected = ITEM_ORDER.index("zylinder")              # nicht gekauft: trotzdem anprobieren
+    assert locker.trying_on and locker.preview_outfit() == ["zylinder", "brille"]   # Mütze statt Krone
+    render(locker)
+    locker.selected = ITEM_ORDER.index("guertel")               # Bauch: Krone bleibt auf
+    assert locker.preview_outfit() == ["krone", "brille", "guertel"]
+    locker.selected = ITEM_ORDER.index("brille")                # trägt er schon: normale Ansicht
+    assert not locker.trying_on and locker.preview_outfit() == app.settings.worn_outfit()
+    assert app.settings.outfit == ["brille"] and app.settings.owned == ["brille"]  # nichts geändert

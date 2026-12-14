@@ -127,7 +127,8 @@ Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder bei
 - Wer ein **Turnier gewinnt**, trägt eine **Krone auf dem Kopf** – in jedem Kampf, auch gegen die
   KI – bis er ein Turnier verliert.
 - Im **SPIND** (Mehrspieler-Menü) kauft man mit Kronen Accessoires: Stirnband (3), Sonnenbrille
-  (5), Cap (8), Zylinder (15) und Meistergürtel (25). Gekauftes zieht man mit Enter an und aus;
+  (5), Cap (8), Zylinder (15) und Meistergürtel (25). Der Boxer links probiert das ausgewählte
+  Teil gleich an (Vorschau, auch vor dem Kauf). Gekauftes zieht man mit Enter an und aus;
   pro Platz (Kopf, Augen, Bauch) trägt man eines, die Krone verdeckt eine Mütze. Online sieht
   auch der Gegner die Sachen. Konten liegen auf dem Server in derselben Datenbank wie der
   Champion (sonst in `live_daten/spieler.json`), siehe `server/accounts.py`.
@@ -136,9 +137,8 @@ Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder bei
 nach 15 Sekunden und danach alle 30 Sekunden Kampfzeit kurz an – die Uhr steht still. Beide
 Boxer bekommen dieselbe Aufgabe, wer sie zuerst löst, bekommt das vorher angesagte Power-up:
 
-- *Minispiele:* **Mathe** (Ergebnis eintippen), **Tippen** (Wort/Satz abtippen wie bei Typeracer)
-  und **Tic-Tac-Toe** gegeneinander (1–9, Pfeiltasten + Enter oder anklicken; wer 6 Sekunden
-  nicht zieht, bekommt einen Zufallszug; Unentschieden = niemand). Falsche Antworten sperren kurz.
+- *Minispiele:* **Mathe** (Ergebnis eintippen) oder **Tippen** (Wort/Satz abtippen wie bei
+  Typeracer), jeweils mit Enter abschicken. Falsche Antworten sperren kurz.
 - *Power-ups:* **Kraft** (8 Sekunden 50 % mehr Schaden), **Schild** (fängt bis zu 20 Schaden ab,
   höchstens 12 Sekunden), **Heilung** (+20 Leben), **Ausdauer** (sofort voll). Was gerade wirkt,
   steht unter den Lebensbalken. Zuschauer sehen das Minispiel mit.
@@ -311,7 +311,7 @@ shared/   Spielregeln ohne Grafik (von Spiel, Training UND Mehrspieler-Server be
   palette.py     die 16-Farben-Palette (Spiel und Server-Webseite)
   player_colors.py die Spielerfarben (Handschuhe, Hose, Name)
   accessories.py die Accessoires aus dem Spind (Preise in Kronen) und die Krone
-  powerups.py    Power-ups und Minispiele (Mathe, Tippen, Tic-Tac-Toe) im Mehrspieler
+  powerups.py    Power-ups und Minispiele (Mathe, Tippen) im Mehrspieler
   pixel_glyphs.py die Zeichen der Pixel-Schrift (Spiel und Server-Webseite)
   player_input.py Tasten -> Aktionen mit Eingabe-Puffer (Spiel und Mehrspieler-Server)
 ai/       die KI

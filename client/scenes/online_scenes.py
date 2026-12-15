@@ -48,6 +48,7 @@ OLD_SERVER = "DIESER SERVER IST ZU ALT DAFÜR (BITTE AKTUALISIEREN)"
 KICKED = "DU WURDEST AUS DER PARTY ENTFERNT"
 CTRL = pygame.KMOD_CTRL
 BAD_LOGIN = "Anmeldung fehlgeschlagen"        # wie server/accounts.py
+BANNED = "Dein Konto ist gesperrt"            # wie server/accounts.py (vom Admin gesperrt)
 ACCOUNT_LOST = "DEIN KONTO GIBT ES NICHT MEHR - BITTE NAMEN NEU WÄHLEN"
 ACCOUNT_REFRESH_TICKS = 10 * config.TICKS_PER_SECOND
 
@@ -86,6 +87,8 @@ def account_reply(app, message: dict) -> str:
         settings.forget_account()
         settings.save()
         return ACCOUNT_LOST
+    if message.get("message") == BANNED:
+        return BANNED.upper()
     return ""
 
 

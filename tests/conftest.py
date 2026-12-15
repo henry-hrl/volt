@@ -43,6 +43,11 @@ def isolated_model_files(tmp_path, monkeypatch):
     from server import champion_store
     monkeypatch.delenv("CHAMPION_DB", raising=False)
     monkeypatch.setattr(champion_store, "DB_FILE", tmp_path / "champion_db.txt")
+    # ... und nie das echte Admin-Passwort
+    from server import admin
+    monkeypatch.delenv("ADMIN_PASSWORT", raising=False)
+    monkeypatch.setattr(admin, "PASSWORD_FILE", tmp_path / "admin_passwort.txt")
+    monkeypatch.setattr(admin, "GUARD", admin.Guard())
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "models" / "profiles")
     monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(config, "DOWNLOAD_DIR", tmp_path / "downloads")

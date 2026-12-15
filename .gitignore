@@ -23,6 +23,8 @@ server/models/champion_server.json
 live_daten/
 # Zugangsdaten der Champion-Datenbank – NIEMALS committen!
 champion_db.txt
+# Passwort für den Admin-Bereich (/admin) – NIEMALS committen!
+admin_passwort.txt
 
 # Persönliche Einstellungen (Lautstärke, Tasten)
 einstellungen.json

@@ -11,6 +11,7 @@ Diese Datei enthält nur den Netzwerk-Teil:
   * WebSocket-Verbindungen der Spiele  -> Nachrichten an den PartyManager weitergeben
   * der Takt: 60-mal pro Sekunde alle Kämpfe weiterrechnen
   * normale Web-Anfragen (Browser)     -> Webseite mit Live-Statistik (server/website.py)
+                                          und Admin-Bereich /admin (server/admin.py)
 
 Die eigentliche Logik (Partys, Turniere, Kämpfe) steht in server/multiplayer_rooms.py.
 """
@@ -33,7 +34,7 @@ from websockets.asyncio.server import broadcast
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
-from server import downloads, live_training, website
+from server import admin, admin_page, downloads, live_training, website
 from server.multiplayer_rooms import (Match, Party, PartyManager, Player, Tournament,  # noqa: F401
                                       log)
 from shared import config, netplay
@@ -55,6 +56,8 @@ async def handle_connection(websocket, manager: PartyManager) -> None:
     player = Player(lambda message: write(json.dumps(message, separators=(",", ":")),
                                           netplay.may_skip(message)))
     player.send_state = lambda message, text: write(text, netplay.may_skip(message))
+    # Admin-Bereich: Spieler rauswerfen = Verbindung schließen
+    player.close = lambda: asyncio.ensure_future(websocket.close(1008, "Vom Admin entfernt"))
     manager.connect(player)
     try:
         async for text in websocket:
@@ -109,10 +112,14 @@ def answer_web_request(connection, request, manager: PartyManager):
         /favicon.svg  das Symbol des Spiels (roter Boxhandschuh) für den Browser-Tab
         /api/champion       der neueste (auf dem Server weiter gelernte) Champion als JSON
         /api/champion/info  Version und Stand des Champion-Trainings
+        /admin              Admin-Bereich (Passwort nötig, siehe server/admin.py)
+        /api/admin/...      dessen Daten und Aktionen
     """
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
-    path = request.path.split("?")[0]
+    path, _, query = request.path.partition("?")
+    if path.startswith("/api/admin/"):
+        return _admin_response(connection, request, manager, path, query)   # Coroutine: wird abgewartet
     if path == "/download":
         return _download_response(connection)
     if path == "/api/version":
@@ -129,11 +136,22 @@ def answer_web_request(connection, request, manager: PartyManager):
         body, content_type = json.dumps(live_training.champion_info(), ensure_ascii=False), "application/json"
     elif path in ("/favicon.svg", "/favicon.ico"):
         body, content_type = website.favicon_svg(), "image/svg+xml"
+    elif path in ("/admin", "/admin/"):
+        body, content_type = admin_page.render_page(), "text/html"
     else:
         return connection.respond(http.HTTPStatus.NOT_FOUND, "Diese Seite gibt es nicht.\n")
     response = connection.respond(http.HTTPStatus.OK, body)
     del response.headers["Content-Type"]
     response.headers["Content-Type"] = f"{content_type}; charset=utf-8"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _admin_response(connection, request, manager: PartyManager, path: str, query: str):
+    status, data = await admin.handle(path, query, request.headers, manager)
+    response = connection.respond(http.HTTPStatus(status), json.dumps(data, ensure_ascii=False))
+    del response.headers["Content-Type"]
+    response.headers["Content-Type"] = "application/json; charset=utf-8"
     response.headers["Cache-Control"] = "no-store"
     return response
 

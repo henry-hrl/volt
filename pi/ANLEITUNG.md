@@ -67,6 +67,11 @@ einen Namen (der bisherige wird vorgeschlagen). Kronen, Krone und Spind vom Inte
 | Eigenes WLAN aus / an | `bash pi/wlan.sh aus` / `bash pi/wlan.sh an` |
 | Neue Version holen | LAN-Kabel rein, `git pull`, `sudo systemctl restart ki-im-ring` |
 | Server-Autostart aus | `sudo systemctl disable --now ki-im-ring` |
+| Admin-Passwort setzen | `echo "meinpasswort" > ~/ki-im-ring/admin_passwort.txt` |
+
+**Admin-Bereich:** Mit Admin-Passwort (siehe Tabelle) im Browser <http://10.42.0.1:8766/admin>
+öffnen: Spieler verwalten (Kronen, Krone, Spind, sperren, löschen), Leute rauswerfen, Partys
+schließen. Das Passwort gilt sofort, ein Neustart ist nicht nötig.
 
 ## Laptop kommt nicht ins WLAN?
 

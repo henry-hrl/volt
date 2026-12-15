@@ -234,6 +234,19 @@ neben dem Namen. Alles aktualisiert sich jede Sekunde (`/api/stats` liefert es a
 Verlauf und Zeitreihe liegen nur im Speicher: Startet der Server neu (z. B. nach einem
 Deploy), beginnen sie leer. Code: `server/website.py`.
 
+**Admin-Bereich (`/admin`):** Unter `http://SERVER/admin` (z. B. `http://10.42.0.1:8766/admin`
+oder `https://volt.hostedbyfps.com/admin`) verwaltet man Spieler und Partys:
+
+- *Spieler:* alle Konten mit Suche – Kronen setzen, Krone geben/nehmen, Accessoires im Spind
+  geben/nehmen, Konto **sperren** (fliegt sofort raus; das Spiel zeigt „DEIN KONTO IST GESPERRT“)
+  oder **löschen**. Änderungen gelten sofort, auch für Spieler, die gerade online sind.
+- *Live:* wer gerade verbunden ist (**rauswerfen**) und alle Partys/Turniere (**schließen**).
+- **Passwort:** steht nie im Code. Entweder die Umgebungsvariable **`ADMIN_PASSWORT`** setzen
+  (z. B. bei fps.ms, wie `CHAMPION_DB`) oder das Passwort in die Datei **`admin_passwort.txt`**
+  im Projektordner schreiben (steht in `.gitignore` – nie committen!). Ohne Passwort ist der
+  Admin-Bereich aus; nach 5 falschen Versuchen ist er 5 Minuten zu. Das Passwort bleibt nur im
+  geöffneten Browser-Tab gespeichert. Code: `server/admin.py`, Seite: `server/admin_page.py`.
+
 **Gegen Lags:**
 
 - Der Server rechnet jeden Kampf mit 60 Ticks pro Sekunde, schickt den Zustand aber nur
@@ -359,6 +372,7 @@ server/   Training und Mehrspieler-Server
   accounts.py            Spielerkonten: einmalige Namen, Kronen, Krone, Spind (Datenbank oder Datei)
   powerups.py            Power-ups: Kampf anhalten, Minispiel-Duell leiten, Power-up verteilen
   website.py             Webseite des Servers im Spiel-Design mit Live-Statistik
+  admin.py, admin_page.py  Admin-Bereich /admin: Spieler und Partys verwalten (mit Passwort)
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
 tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)

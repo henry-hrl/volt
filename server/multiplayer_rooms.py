@@ -17,6 +17,7 @@ Auch ein Turnier ist ein Automat:  WARTEN -> LÄUFT (Runde 1, 2, ...) -> BEENDET
 from __future__ import annotations
 
 import datetime
+import itertools
 import json
 import random
 import time
@@ -82,8 +83,12 @@ class TickTiming:
 class Player:
     """Ein verbundenes Spiel. 'send' legt eine Nachricht für diesen Spieler bereit."""
 
+    _ids = itertools.count(1)
+
     def __init__(self, send):
         self.send = send
+        self.id = next(Player._ids)                       # Nummer der Verbindung (Admin-Bereich)
+        self.close = None                                 # trennt die Verbindung (setzt der Server)
         self.name = "SPIELER"
         self.color = player_colors.DEFAULT                 # Spielerfarbe: vergibt der Server zufällig
         self.room: Party | Tournament | None = None   # Party oder Turnier, in dem er gerade ist
@@ -633,7 +638,7 @@ class PartyManager:
     def account_request(self, player: Player, message: dict) -> dict:
         """Konto-Nachrichten (laufen beim echten Server in einem eigenen Thread).
         Gibt die Antwort zurück; der Aufrufer schickt sie."""
-        from server.accounts import BAD_LOGIN, public
+        from server.accounts import BAD_LOGIN, BANNED, public
         kind, accounts = message.get("type"), self.accounts()
         if kind == "register":
             account, error = accounts.register(message.get("name", ""))
@@ -646,6 +651,8 @@ class PartyManager:
             account = accounts.login(message.get("name", ""), message.get("token", ""))
             if account is None:
                 return {"type": "account_error", "message": BAD_LOGIN}
+            if account.get("banned"):
+                return {"type": "account_error", "message": BANNED}
             player.account, player.name = account, account["name"]
             return {"type": "account", **public(account)}
         if player.account is None:

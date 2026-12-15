@@ -5,7 +5,9 @@
     Danach meldet sich das Spiel mit Name + Schlüssel an – so kann sich niemand als jemand anderes
     ausgeben. Der Name lässt sich nicht mehr ändern.
   * Kronen: +1 für jeden gewonnenen Online-Kampf (Duell oder Turnierkampf, keine Aufgabe-Siege).
-  * Krone auf dem Kopf: Wer ein Turnier gewinnt, trägt sie – bis er ein Turnier verliert.
+  * Krone auf dem Kopf: Wer ein Turnier gewinnt, trägt sie – bis er ein Turnier verliert oder
+    jemand ihn online besiegt (der Sieger übernimmt sie).
+  * Admin-Bereich (server/admin.py): Konten auflisten, Kronen ändern, sperren, löschen.
   * Spind: Accessoires (shared/accessories.py) mit Kronen kaufen und anziehen.
 
 Gespeichert wird wie beim Champion: in der MySQL-Datenbank (CHAMPION_DB / champion_db.txt),
@@ -28,6 +30,7 @@ from shared.netplay import clean_name
 
 NAME_TAKEN = "Diesen Namen gibt es schon"
 BAD_LOGIN = "Anmeldung fehlgeschlagen"
+BANNED = "Dein Konto ist gesperrt"               # vom Admin gesperrt (wie client/scenes/online_scenes.py)
 
 
 def _hash(token: str) -> str:
@@ -56,6 +59,8 @@ class Accounts:
 
     def load(self, name: str) -> dict | None: ...
     def save(self, account: dict, new: bool = False) -> bool: ...
+    def all(self) -> list[dict]: ...                 # alle Konten (für den Admin-Bereich)
+    def delete(self, name: str) -> bool: ...
 
     # ------------------------------------------------------------------ anmelden
     def register(self, name: str) -> tuple[dict | None, str]:
@@ -148,16 +153,31 @@ class FileAccounts(Accounts):
             account = self._all().get(name)
         return dict(account) if account else None
 
+    def all(self) -> list[dict]:
+        with self.lock:
+            return [dict(account) for _, account in sorted(self._all().items())]
+
+    def delete(self, name: str) -> bool:
+        with self.lock:
+            accounts = self._all()
+            if accounts.pop(name, None) is None:
+                return False
+            self._write(accounts)
+        return True
+
+    def _write(self, accounts: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(accounts, ensure_ascii=False), encoding="utf-8")
+        os.replace(temporary, self.path)
+
     def save(self, account: dict, new: bool = False) -> bool:
         with self.lock:
             accounts = self._all()
             if new and account["name"] in accounts:
                 return False
             accounts[account["name"]] = account
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(accounts, ensure_ascii=False), encoding="utf-8")
-            os.replace(temporary, self.path)
+            self._write(accounts)
         return True
 
 
@@ -190,6 +210,17 @@ class SqlAccounts(Accounts):
             cursor.execute(f"SELECT daten FROM {self.table} WHERE name = {self.mark}", (name,))
             row = cursor.fetchone()
         return json.loads(row[0]) if row else None
+
+    def all(self) -> list[dict]:
+        with self._cursor() as cursor:
+            cursor.execute(f"SELECT daten FROM {self.table} ORDER BY name")
+            rows = cursor.fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def delete(self, name: str) -> bool:
+        with self._cursor() as cursor:
+            cursor.execute(f"DELETE FROM {self.table} WHERE name = {self.mark}", (name,))
+            return cursor.rowcount > 0
 
     def save(self, account: dict, new: bool = False) -> bool:
         text = json.dumps(account, ensure_ascii=False)

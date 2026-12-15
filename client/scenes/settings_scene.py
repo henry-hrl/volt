@@ -14,6 +14,7 @@ from client.render.hud import UI_HEIGHT, UI_WIDTH, dim, panel
 from client import mouse
 from client.scenes.base import (MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Scene, draw_back_button,
                                 option_row_spots)
+from client.scenes.server_picker import ServerPicker
 from client.settings import RESERVED_KEYS, key_label
 from shared import config
 
@@ -40,10 +41,15 @@ class SettingsScene(Scene):
         self.settings = app.settings
         self.selected = selected
         self.notice = notice          # kurze Meldung, z. B. "Server gespeichert"
+        self.notice_tick = 0
+        self.server_picker = ServerPicker(app)
+        self.server_box = pygame.Rect(0, 0, 0, 0)
 
     # ----------------------------------------------------------- Eingaben
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
+            return
+        if self.server_picker.handle_key(event.key):
             return
         key = event.key
         row = self.ROWS[self.selected]
@@ -82,11 +88,21 @@ class SettingsScene(Scene):
         elif row == "keys":
             self.next_scene = KeybindScene(self.app)
         elif row == "server":
-            from client.scenes.online_scenes import ServerAddressScene
-            self.next_scene = ServerAddressScene(self.app, back_to="settings")
+            self.server_picker.open()
         elif row == "reset":
             self.settings.reset()
             self._store()
+
+    def update(self) -> None:
+        super().update()
+        picker = self.server_picker
+        picker.update()
+        if picker.result == "changed":
+            self.notice, self.notice_tick = picker.notice, self.tick
+        elif picker.result == "custom":
+            from client.scenes.online_scenes import ServerAddressScene
+            self.next_scene = ServerAddressScene(self.app, back_to="settings")
+        picker.result = ""
 
     def _store(self) -> None:
         """Sofort anwenden und speichern."""
@@ -108,7 +124,7 @@ class SettingsScene(Scene):
     def value_text(self, row: str) -> str:
         s = self.settings
         if row == "server":
-            return s.multiplayer_server
+            return self.server_picker.current_label
         values = {
             "sound": f"{s.sound_volume:.0%}",
             "music": f"{s.music_volume:.0%}",
@@ -135,21 +151,24 @@ class SettingsScene(Scene):
                 font.draw(ui, ">", (box.left + 12, y), pal.YELLOW, scale=2)
             font.draw(ui, self.LABELS[row], (box.left + 30, y), color, scale=2)
             value = self.value_text(row)
-            scale = 1 if row == "server" and len(value) > 20 else 2
-            value_rect = font.draw(ui, value, (box.right - 16, y + (3 if scale == 1 else 0)), color,
-                                   scale=scale, align="right")
+            if row == "server":          # Aufklappliste statt Text
+                self.server_box = pygame.Rect(box.right - 186, y - 4, 172, 22)
+                option_row_spots(pygame.Rect(box.left + 6, y - 6, box.width - 12, self.ROW_GAP), None,
+                                 lambda i=i: self._select(i))
+                self.server_picker.draw_box(ui, font, self.server_box, selected=i == self.selected)
+                continue
+            value_rect = font.draw(ui, value, (box.right - 16, y), color, scale=2, align="right")
             option_row_spots(pygame.Rect(box.left + 6, y - 6, box.width - 12, self.ROW_GAP),
                              value_rect if value.startswith("<") else None,
                              lambda i=i: self._select(i))
-        if self.notice and self.tick < 6 * config.TICKS_PER_SECOND:
+        if self.notice and self.tick - self.notice_tick < 6 * config.TICKS_PER_SECOND:
             font.draw(ui, self.notice, (UI_WIDTH // 2, UI_HEIGHT - 40), pal.GREEN, align="center")
         elif self.ROWS[self.selected] == "share":
             font.draw(ui, "KÄMPFE GEGEN DIE KI AN DEN SERVER SCHICKEN - DER CHAMPION LERNT DARAUS",
                       (UI_WIDTH // 2, UI_HEIGHT - 40), pal.GREY, align="center")
-        font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK   (ODER MIT DER MAUS)",
-                  (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
-        font.draw(ui, "WIRD AUTOMATISCH GESPEICHERT", (UI_WIDTH // 2, UI_HEIGHT - 14), pal.GREY,
-                  align="center")
+        font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK",
+                  (UI_WIDTH // 2, UI_HEIGHT - 22), pal.WHITE, align="center")
+        self.server_picker.draw_list(ui, font, self.server_box, self.tick)     # liegt über allem
 
 
 class KeybindScene(Scene):

@@ -4,7 +4,7 @@ Begriffe:
   Player      ein verbundenes Spiel (mit Namen)
   Match       EIN Kampf: zwei Spieler und eine Engine, die der Server rechnet
   Party       ein Duell: zwei Spieler, beliebig viele Revanchen
-  Tournament  ein K.-o.-Turnier mit bis zu 4 oder 8 Spielern (viele Matches nacheinander)
+  Tournament  ein K.-o.-Turnier mit bis zu 4, 8 oder 16 Spielern (viele Matches nacheinander)
   PartyManager verwaltet alles, verarbeitet die Nachrichten und zählt die Statistik
 
 Partys und Turniere haben einen 4-stelligen Code und sind entweder
@@ -30,7 +30,7 @@ from shared.engine import Engine
 from shared.netplay import clean_name
 from shared.player_input import PlayerInput
 
-ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}
+ROUND_NAMES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE", 8: "ACHTELFINALE"}
 # Diese Ereignisse gehen sofort raus (nicht erst mit dem nächsten Zustand)
 URGENT_EVENTS = {EventKind.KO, EventKind.ROUND_START, EventKind.ROUND_END, EventKind.MATCH_END}
 HISTORY_SIZE = 40          # so viele vergangene Kämpfe zeigt die Webseite im Verlauf
@@ -94,7 +94,7 @@ class Player:
 
     @property
     def outfit(self) -> list[str]:
-        """Was der Boxer trägt (Accessoires aus dem Spind, Krone für Turniersieger)."""
+        """Was der Boxer trägt (Accessoires aus dem Spind, Krone für den Kronenträger)."""
         from server.accounts import public
         return public(self.account)["outfit"] if self.account else []
 
@@ -357,7 +357,7 @@ class Tournament:
         return self.state == "waiting" and not self.full
 
     def add(self, player: Player) -> None:
-        # zufällige Farbe, die im Turnier noch niemand hat (8 Farben für bis zu 8 Plätze)
+        # zufällige Farbe, die im Turnier noch niemand hat (ab 9 Spielern gibt es Farben doppelt)
         player.color = player_colors.pick(self.rng, {e.color for e in self.entrants})
         taken = {e.name for e in self.entrants}
         name, number = player.name, 2
@@ -458,8 +458,7 @@ class Tournament:
             # Krone: Sieger bekommt sie, alle anderen Teilnehmer geben sie ab
             for entrant in self.entrants:
                 if entrant.player is not None and entrant.player.account:
-                    manager.background(manager.accounts().tournament_result, entrant.player.account["name"],
-                                       entrant is self.champion)
+                    manager.background(manager.tournament_result, entrant.player, entrant is self.champion)
             log(f"Turnier {self.code} beendet, Sieger: {self.champion.name if self.champion else '-'}")
         else:
             following = self.rounds[self.round_index + 1]
@@ -555,12 +554,13 @@ class PartyManager:
     def remember(self, match: Match) -> None:
         """Kampf in den Verlauf der Webseite schreiben (und für die Grafiken mitzählen).
         Zu Ende geboxte Kämpfe gehen außerdem an das Champion-Training, der Sieger bekommt
-        eine Krone (nur angemeldete Spieler, nicht bei Aufgabe)."""
+        eine Krone (nur angemeldete Spieler, nicht bei Aufgabe). Wer den Kronenträger besiegt,
+        übernimmt dessen Krone."""
         winner = match.engine.winner
         if match.forfeit_winner is None and match.engine.is_over and winner is not None:
-            player = match.players[winner]
+            player, loser = match.players[winner], match.players[1 - winner]
             if player.account:
-                self.background(self.accounts().add_win, player.account["name"])
+                self.background(self.match_result, player, loser)
         # Kämpfe mit Power-ups lassen sich nicht exakt nachspielen -> nicht fürs Training
         if self.training and match.forfeit_winner is None and match.engine.is_over and match.powerups is None:
             from server import live_training
@@ -614,6 +614,21 @@ class PartyManager:
         """Datenbank-Arbeit im eigenen Thread – der Kampf-Takt wartet nie darauf."""
         import threading
         threading.Thread(target=function, args=args, daemon=True).start()
+
+    def match_result(self, winner: Player, loser: Player) -> None:
+        """Kronen nach einem Kampf speichern und den Stand der beiden Spieler sofort
+        mitziehen (sonst trägt im nächsten Kampf noch der alte Kronenträger die Krone)."""
+        won, lost = self.accounts().match_result(winner.account["name"],
+                                                 loser.account["name"] if loser.account else None)
+        if won is not None and winner.account is not None:
+            winner.account.update(won)
+        if lost is not None and loser.account is not None:
+            loser.account.update(lost)
+
+    def tournament_result(self, player: Player, won: bool) -> None:
+        account = self.accounts().tournament_result(player.account["name"], won)
+        if account is not None and player.account is not None:
+            player.account.update(account)
 
     def account_request(self, player: Player, message: dict) -> dict:
         """Konto-Nachrichten (laufen beim echten Server in einem eigenen Thread).

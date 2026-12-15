@@ -65,27 +65,50 @@ def test_registering_binds_the_account_to_the_server(monkeypatch):
     assert app.settings.account_server == config.PI_SERVER_ADDRESS
 
 
-# ------------------------------------------------------------------ Spiel: Pi-Knopf
-def test_f2_checks_the_pi_address(monkeypatch):
+# ------------------------------------------------------------------ Spiel: Server-Liste
+def test_server_list_switches_to_the_pi(monkeypatch):
     from client.app import App
-    from client.scenes.online_scenes import ServerAddressScene
-    from tests.test_online_ui import key
+    from client.scenes import server_picker
+    from client.scenes.online_scenes import MultiplayerMenuScene, ServerAddressScene
+    from tests.test_online_ui import FakeClient, key, render
     monkeypatch.setitem(os.environ, "SDL_VIDEODRIVER", "dummy")
     pygame.init()
     pygame.display.set_mode((320, 180))
+    monkeypatch.setattr("client.scenes.online_scenes.new_client", lambda *a: FakeClient())
     checked = []
 
     class Check:
         def __init__(self, address):
             checked.append(address)
-            self.done, self.ok, self.message = True, True, "SERVER GEFUNDEN"
+            self.done, self.ok, self.message = len(checked) > 1, True, "Server gefunden"
 
         def update(self):
+            self.done = True
+
+        def cancel(self):
             pass
-    scene = ServerAddressScene(App(), check_factory=Check)
-    key(scene, pygame.K_F2)
-    scene.update()
+    monkeypatch.setattr(server_picker, "ServerCheck", Check)
+    app = App()
+    app.settings.player_name, app.settings.account_token = "LEA", "abc"
+    menu = MultiplayerMenuScene(app)
+    menu.menu.selected = 3
+    key(menu, pygame.K_RETURN)                                    # SERVER: Liste klappt auf
+    assert menu.server_picker.is_open
+    render(menu)
+    picker = menu.server_picker
+    picker.selected = [address for _, address in picker.entries()].index(config.PI_SERVER_ADDRESS)
+    key(menu, pygame.K_RETURN)                                    # PI-WLAN wählen -> wird geprüft
+    render(menu)
     assert checked == [config.PI_SERVER_ADDRESS] and config.MULTIPLAYER_SERVER == config.PI_SERVER_ADDRESS
+    assert isinstance(menu.next_scene, MultiplayerMenuScene) and menu.next_scene.notice == "SERVER GEFUNDEN"
+    assert not app.settings.registered            # auf dem Pi gibt es noch kein Konto -> Name holen
+    other = MultiplayerMenuScene(app)
+    other.menu.selected = 3
+    key(other, pygame.K_RETURN)
+    other.server_picker.selected = len(other.server_picker.entries()) - 1
+    key(other, pygame.K_RETURN)                                   # ANDERE ADRESSE ...
+    other.update()
+    assert isinstance(other.next_scene, ServerAddressScene)
 
 
 # ------------------------------------------------------------------ Server auf dem Pi

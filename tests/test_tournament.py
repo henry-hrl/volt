@@ -168,6 +168,27 @@ def test_host_can_start_early_and_free_places_become_byes():
     assert tournament.state == "running"
 
 
+def test_sixteen_player_tournament_runs_to_the_end(monkeypatch):
+    monkeypatch.setattr(config, "TOURNAMENT_BREAK_SECONDS", 1)
+    manager = PartyManager(seed=16)
+    host = create(manager, "P0", mode="tournament", size=16)
+    code = host.last("tournament")["code"]
+    assert host.last("tournament")["size"] == 16
+    guests = [join(manager, code, f"P{i}") for i in range(1, 16)]   # voll -> startet von selbst
+    tournament = manager.tournaments[code]
+    assert tournament.state == "running"
+    assert [len(r) for r in tournament.rounds] == [8, 4, 2, 1]
+    assert sum(p.count("start") for p in [host] + guests) == 16      # 8 Kämpfe gleichzeitig
+    names = []
+    while tournament.state == "running":
+        fixtures = tournament.rounds[tournament.round_index]
+        names.append(next(f.match for f in fixtures if f.match).info["round"])
+        finish_running_matches(manager, tournament)
+        skip_break(manager, tournament)
+    assert names == ["ACHTELFINALE", "VIERTELFINALE", "HALBFINALE", "FINALE"]
+    assert tournament.champion is not None and len(fixtures) == 1
+
+
 def test_leaving_during_a_tournament_match_is_a_forfeit(monkeypatch):
     monkeypatch.setattr(config, "TOURNAMENT_BREAK_SECONDS", 1)
     manager = PartyManager(seed=8)

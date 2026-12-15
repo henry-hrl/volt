@@ -8,7 +8,8 @@ letzten Stand, damit der Boxer die Sachen auch offline gegen die KI trägt.
     ENTER/Klick:   kaufen (wenn die Kronen reichen) – gekauftes an- oder ausziehen
     ESC:           zurück ins Mehrspieler-Menü
 
-Die KRONE kann man nicht kaufen: Sie trägt, wer zuletzt ein Turnier gewonnen hat.
+Die KRONE kann man nicht kaufen: Sie trägt, wer zuletzt ein Turnier gewonnen hat – oder wer
+den Kronenträger online besiegt hat.
 """
 
 from __future__ import annotations
@@ -202,12 +203,12 @@ class LockerScene(Scene):
             font.draw(ui, status, (row.right - 8, row.top + 7), status_color, align="right")
         crown_top = top + len(ITEM_ORDER) * row_height + 4
         if settings.crown:
-            font.draw(ui, "DU TRÄGST DIE KRONE DES TURNIERSIEGERS!", (box.centerx, crown_top), pal.YELLOW,
-                      align="center")
+            font.draw(ui, "DU TRÄGST DIE KRONE!", (box.centerx, crown_top), pal.YELLOW, align="center")
         else:
             font.draw(ui, "DIE KRONE GIBT ES NICHT ZU KAUFEN:", (box.centerx, crown_top), pal.GREY,
                       align="center")
-            font.draw(ui, "GEWINNE EIN TURNIER!", (box.centerx, crown_top + 12), pal.GREY, align="center")
+            font.draw(ui, "GEWINNE EIN TURNIER ODER BESIEGE DEN TRÄGER!", (box.centerx, crown_top + 12),
+                      pal.GREY, align="center")
         self._draw_status(ui)
 
     def _draw_status(self, ui: pygame.Surface) -> None:

@@ -29,6 +29,7 @@ from client.scenes.base import (MENU_BACK, MENU_CONFIRM, MENU_DOWN, MENU_UP, Men
 from client.scenes.fight_scene import FIGHT_BANNER_TICKS, FightScene, build_key_map, play_sounds
 from client.scenes.minigame import MinigameOverlay, draw_buffs
 from client.scenes.result_scene import ResultScene
+from client.scenes.server_picker import ServerPicker, _arrow
 from client.settings import valid_address
 from shared import config, netplay, player_colors
 from shared.actions import Action
@@ -41,6 +42,7 @@ SIDE_SWAP = {Action.STEP_FORWARD: Action.STEP_BACK, Action.STEP_BACK: Action.STE
 MENU_LEFT = (pygame.K_LEFT, pygame.K_a)
 MENU_RIGHT = (pygame.K_RIGHT, pygame.K_d)
 MODE_LABELS = {"duel": "DUELL", "tournament": "TURNIER"}
+ROUND_TITLES = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE", 8: "ACHTELFINALE"}
 CHALLENGE_MESSAGES = ("challenge_wrong", "challenge_over")
 OLD_SERVER = "DIESER SERVER IST ZU ALT DAFÜR (BITTE AKTUALISIEREN)"
 KICKED = "DU WURDEST AUS DER PARTY ENTFERNT"
@@ -127,7 +129,9 @@ class MultiplayerMenuScene(Scene):
     def __init__(self, app, notice: str = "", client_factory=None):
         super().__init__(app)
         self.menu = Menu([("PARTY ERSTELLEN", "create"), ("PARTY BEITRETEN", "join"),
-                          ("SPIND", "locker")])
+                          ("SPIND", "locker"), ("SERVER", "server")])
+        self.server_picker = ServerPicker(app)       # Server wählen (Aufklappliste)
+        self.server_item = pygame.Rect(0, 0, 0, 0)
         self.notice = notice      # kurze Meldung, z. B. nach erfolgreicher Server-Prüfung
         # Kurz anmelden, um den aktuellen Kronen-Stand zu holen (danach wieder trennen)
         self.client_factory = client_factory
@@ -136,8 +140,12 @@ class MultiplayerMenuScene(Scene):
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type != pygame.KEYDOWN:
             return
+        if self.server_picker.handle_key(event.key):
+            return
         choice = self.menu.handle_key(event.key)
-        if choice == "create":
+        if choice == "server":
+            self.server_picker.open()
+        elif choice == "create":
             self.next_scene = CreatePartyScene(self.app)
         elif choice == "join":
             self.next_scene = JoinScene(self.app)
@@ -157,6 +165,16 @@ class MultiplayerMenuScene(Scene):
 
     def update(self) -> None:
         super().update()
+        if self.next_scene is not None:          # Wechsel steht schon fest
+            return
+        picker = self.server_picker
+        picker.update()
+        if picker.result:               # anderer Server: Menü neu aufbauen (anderes Konto, neue Kronen)
+            self._close_account_client()
+            self.next_scene = (MultiplayerMenuScene(self.app, notice=picker.notice, client_factory=self.client_factory)
+                               if picker.result == "changed" else ServerAddressScene(self.app, back_to="multiplayer"))
+            picker.result = ""
+            return
         if not self.app.settings.registered:              # Konto ungültig geworden
             self._close_account_client()
             scene = NameScene(self.app, first=True)
@@ -180,22 +198,24 @@ class MultiplayerMenuScene(Scene):
     def draw_ui(self, ui: pygame.Surface) -> None:
         font = self.app.font
         font.draw(ui, "MEHRSPIELER", (UI_WIDTH // 2, 14), pal.YELLOW, scale=5, align="center")
-        font.draw(ui, "DUELLE UND TURNIERE ÜBER DAS NETZWERK", (UI_WIDTH // 2, 62), pal.WHITE,
-                  align="center")
         draw_back_button(ui, font)
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 140, 80, 280, 100))
-        self.menu.draw(ui, font, UI_WIDTH // 2, 94, self.tick, gap=28)
-        panel(ui, pygame.Rect(UI_WIDTH // 2 - 160, 196, 320, 62), border=pal.SLATE)
+        panel(ui, pygame.Rect(UI_WIDTH // 2 - 140, 70, 280, 128))
+        picker = self.server_picker
+        self.menu.items[3] = (f"SERVER: {picker.current_label}", "server")
+        self.menu.draw(ui, font, UI_WIDTH // 2, 84, self.tick, gap=28)
+        # kleiner Pfeil hinter "SERVER: ..." - es ist eine Aufklappliste
+        label_width = font.render(self.menu.items[3][0], scale=2).get_width()
+        server_y = 84 + 3 * 28
+        _arrow(ui, UI_WIDTH // 2 + label_width // 2 + 12, server_y + 7,
+               pal.YELLOW if self.menu.selected == 3 else pal.WHITE, up=picker.is_open)
+        self.server_item = pygame.Rect(UI_WIDTH // 2 - 130, server_y - 4, 260, 22)
         settings = self.app.settings
-        crown = "   KRONE: JA!" if settings.crown else ""
-        font.draw(ui, f"DEIN NAME: {settings.player_name}   KRONEN: {settings.crowns}{crown}",
-                  (UI_WIDTH // 2, 204), pal.YELLOW if settings.crown else pal.WHITE, align="center")
-        font.draw(ui, f"SERVER: {config.MULTIPLAYER_SERVER}", (UI_WIDTH // 2, 218), pal.GREY,
-                  align="center")
-        font.draw(ui, "(SERVER ÄNDERN: TITELMENÜ - EINSTELLUNGEN)", (UI_WIDTH // 2, 232), pal.SLATE,
-                  align="center")
+        crown = "   KRONE!" if settings.crown else ""
+        font.draw(ui, f"{settings.player_name}   KRONEN: {settings.crowns}{crown}",
+                  (UI_WIDTH // 2, 212), pal.YELLOW if settings.crown else pal.WHITE, scale=2, align="center")
         if self.notice and self.tick < 6 * config.TICKS_PER_SECOND:
-            font.draw(ui, self.notice, (UI_WIDTH // 2, 266), pal.GREEN, align="center")
+            font.draw(ui, self.notice, (UI_WIDTH // 2, 240), pal.GREEN, align="center")
+        picker.draw_list(ui, font, self.server_item, self.tick)
 
 
 # ---------------------------------------------------------------------------
@@ -265,22 +285,6 @@ class CreatePartyScene(Scene):
             return "< AN >" if options.get("powerups") else "< AUS >"
         return ""
 
-    def explanation(self) -> list[str]:
-        options = self.options
-        lines = []
-        if options["mode"] == "duel":
-            lines.append("DUELL: ZWEI SPIELER, EIN KAMPF, DANACH REVANCHE MÖGLICH.")
-        else:
-            lines.append("TURNIER: K.-O.-SYSTEM. WER VERLIERT, SCHEIDET AUS.")
-            lines.append("ES STARTET, WENN ALLE PLÄTZE BESETZT SIND (ODER DU ES STARTEST).")
-        if options["public"]:
-            lines.append("ÖFFENTLICH: STEHT IN DER LISTE - JEDER KANN BEITRETEN.")
-        else:
-            lines.append("PRIVAT: BEITRETEN GEHT NUR MIT DEM 4-STELLIGEN CODE.")
-        if options.get("powerups"):
-            lines.append("POWER-UPS: AB UND ZU EIN MINISPIEL-DUELL - DER SIEGER WIRD STÄRKER.")
-        return lines
-
     def draw_world(self, world: pygame.Surface) -> None:
         _arena(self, world, boxers=False)
 
@@ -289,7 +293,7 @@ class CreatePartyScene(Scene):
         dim(ui, 150)
         font.draw(ui, "PARTY ERSTELLEN", (UI_WIDTH // 2, 16), pal.YELLOW, scale=4, align="center")
         draw_back_button(ui, font)
-        box = pygame.Rect(100, 60, 440, 160)
+        box = pygame.Rect(100, 80, 440, 160)
         panel(ui, box)
         for i, row in enumerate(self.ROWS):
             y = box.top + 14 + i * 29
@@ -303,10 +307,6 @@ class CreatePartyScene(Scene):
                 option_row_spots(pygame.Rect(box.left + 6, y - 7, box.width - 12, 29),
                                  value if self.value_text(row).startswith("<") else None,
                                  lambda i=i: self._select(i))
-        info = pygame.Rect(60, 230, UI_WIDTH - 120, 70)
-        panel(ui, info, border=pal.SLATE)
-        for i, line in enumerate(self.explanation()):
-            font.draw(ui, line, (UI_WIDTH // 2, info.top + 8 + i * 14), pal.GREY, align="center")
         font.draw(ui, "W/S: WÄHLEN   A/D: ÄNDERN   ENTER: OK   ESC: ZURÜCK",
                   (UI_WIDTH // 2, UI_HEIGHT - 22), pal.WHITE, align="center")
 
@@ -425,9 +425,7 @@ class NameScene(Scene):
         font = self.app.font
         dim(ui, 150)
         font.draw(ui, "WIE HEISST DU?", (UI_WIDTH // 2, 30), pal.YELLOW, scale=4, align="center")
-        font.draw(ui, "FÜR DEN MEHRSPIELER BRAUCHST DU EINEN EIGENEN NAMEN.",
-                  (UI_WIDTH // 2, 74), pal.WHITE, align="center")
-        font.draw(ui, "JEDEN NAMEN GIBT ES NUR EINMAL - ÄNDERN GEHT DANACH NICHT MEHR.", (UI_WIDTH // 2, 88),
+        font.draw(ui, "DER NAME LÄSST SICH DANACH NICHT MEHR ÄNDERN.", (UI_WIDTH // 2, 80),
                   pal.ORANGE, align="center")
         draw_back_button(ui, font)
         draw_button(ui, font, (UI_WIDTH // 2 - 60, 272, 120, 20), "PRÜFE ..." if self.waiting else "FESTLEGEN",
@@ -436,19 +434,10 @@ class NameScene(Scene):
         panel(ui, box)
         cursor = "_" if (self.tick // 20) % 2 == 0 and not self.waiting else " "
         font.draw(ui, self.text + cursor, (UI_WIDTH // 2, box.top + 14), pal.WHITE, scale=3, align="center")
-        info = pygame.Rect(60, 170, UI_WIDTH - 120, 64)
-        panel(ui, info, border=pal.SLATE)
-        font.draw(ui, f"HÖCHSTENS {config.PLAYER_NAME_LENGTH} ZEICHEN: BUCHSTABEN, ZIFFERN, LEERZEICHEN, - UND _",
-                  (UI_WIDTH // 2, info.top + 8), pal.GREY, align="center")
-        font.draw(ui, "MIT DEM NAMEN SAMMELST DU KRONEN: +1 FÜR JEDEN SIEG ONLINE.",
-                  (UI_WIDTH // 2, info.top + 21), pal.GREY, align="center")
-        font.draw(ui, "DEINE FARBE (HANDSCHUHE UND NAME) LOST DER SERVER IN JEDER PARTY ZUFÄLLIG AUS.",
-                  (UI_WIDTH // 2, info.top + 34), pal.GREY, align="center")
         if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, info.top + 48), pal.RED, align="center")
+            font.draw(ui, self.error, (UI_WIDTH // 2, 176), pal.RED, align="center")
         elif self.waiting:
-            font.draw(ui, "DER SERVER PRÜFT DEN NAMEN ...", (UI_WIDTH // 2, info.top + 48), pal.GREEN,
-                      align="center")
+            font.draw(ui, "DER SERVER PRÜFT DEN NAMEN ...", (UI_WIDTH // 2, 176), pal.GREEN, align="center")
         font.draw(ui, "ENTER: FESTLEGEN   ENTF: LEEREN   ESC: ABBRECHEN",
                   (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
 
@@ -489,9 +478,6 @@ class ServerAddressScene(Scene):
         if event.key == pygame.K_ESCAPE:
             self._back()
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-            self._start_check()
-        elif event.key == pygame.K_F2:        # Raspberry Pi mit eigenem WLAN
-            self.text = config.PI_SERVER_ADDRESS
             self._start_check()
         elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
@@ -568,7 +554,6 @@ class ServerAddressScene(Scene):
         draw_back_button(ui, font, "< ABBRECHEN" if self.check else "< ZURÜCK")
         if self.check is None:
             draw_button(ui, font, (40, 80, 110, 18), "EINFÜGEN", keys=((pygame.K_v, CTRL),))
-            draw_button(ui, font, (UI_WIDTH // 2 - 85, 80, 150, 18), "PI-WLAN (F2)", keys=(pygame.K_F2,))
             draw_button(ui, font, (UI_WIDTH - 220, 80, 180, 18), "PRÜFEN UND SPEICHERN")
         box = pygame.Rect(40, 106, UI_WIDTH - 80, 44)
         panel(ui, box, border=pal.SLATE if self.check else pal.YELLOW)
@@ -576,26 +561,16 @@ class ServerAddressScene(Scene):
         scale = 2 if len(self.text) < 44 else 1
         font.draw(ui, self.text + cursor, (box.left + 12, box.top + (15 if scale == 2 else 19)),
                   pal.WHITE, scale=scale)
-        # Dunkler Kasten hinter Hinweisen und Meldungen (sonst laufen die Ringseile durch den Text)
-        panel(ui, pygame.Rect(40, 160, UI_WIDTH - 80, 84), border=pal.SLATE)
         if self.check is not None:
             dots = "." * (1 + (self.tick // 20) % 3)
-            font.draw(ui, f"PRÜFE SERVER {dots}", (UI_WIDTH // 2, 176), pal.GREEN, scale=2,
+            font.draw(ui, f"PRÜFE SERVER {dots}", (UI_WIDTH // 2, 170), pal.GREEN, scale=2,
                       align="center")
             font.draw(ui, "ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
             return
-        font.draw(ui, "GLEICHER PC: 127.0.0.1:8766   IM NETZWERK: IP DES SERVER-PCS",
-                  (UI_WIDTH // 2, 170), pal.GREY, align="center")
-        font.draw(ui, f"IM INTERNET (FPS.MS): MEIN-SERVER.HOSTEDBYFPS.COM   PI-WLAN: {config.PI_SERVER_ADDRESS}",
-                  (UI_WIDTH // 2, 184), pal.GREY, align="center")
-        font.draw(ui, "BEIM SPEICHERN WIRD GEPRÜFT, OB DER SERVER ERREICHBAR IST.",
-                  (UI_WIDTH // 2, 198), pal.GREY, align="center")
-        if self.error:
-            font.draw(ui, self.error, (UI_WIDTH // 2, 222), pal.RED, align="center")
-        elif self.info:
-            font.draw(ui, self.info, (UI_WIDTH // 2, 222), pal.GREEN, align="center")
-        font.draw(ui, "STRG+V: EINFÜGEN   STRG+C: KOPIEREN   ENTF: LEEREN", (UI_WIDTH // 2, UI_HEIGHT - 40),
-                  pal.GREY, align="center")
+        message, color = (self.error, pal.RED) if self.error else (self.info, pal.GREEN)
+        if message:
+            panel(ui, pygame.Rect(40, 160, UI_WIDTH - 80, 30), border=pal.SLATE)
+            font.draw(ui, message, (UI_WIDTH // 2, 171), color, align="center")
         font.draw(ui, "ENTER: PRÜFEN UND SPEICHERN   ESC: ABBRECHEN", (UI_WIDTH // 2, UI_HEIGHT - 26),
                   pal.WHITE, align="center")
 
@@ -710,16 +685,12 @@ class JoinScene(Scene):
         hint = ("ENTER/ESC: ZURÜCK" if self.error else
                 "ZIFFERN: CODE   W/S: PARTY WÄHLEN   ENTER: BEITRETEN   ESC: ZURÜCK")
         font.draw(ui, hint, (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE, align="center")
-        font.draw(ui, "ODER EINFACH MIT DER MAUS ANKLICKEN", (UI_WIDTH // 2, UI_HEIGHT - 13), pal.GREY,
-                  align="center")
 
     def _draw_code_part(self, ui: pygame.Surface) -> None:
         font = self.app.font
         box = pygame.Rect(60, 50, UI_WIDTH - 120, 86)
         panel(ui, box)
-        font.draw(ui, "MIT CODE", (box.left + 16, box.top + 12), pal.YELLOW, scale=2)
-        font.draw(ui, "(PRIVATE UND", (box.left + 16, box.top + 36), pal.GREY)
-        font.draw(ui, "ÖFFENTLICHE PARTYS)", (box.left + 16, box.top + 48), pal.GREY)
+        font.draw(ui, "CODE", (box.left + 16, box.top + 34), pal.YELLOW, scale=2)
         width, height, scale = self.CODE_BOX
         _draw_code_boxes(ui, font, self.code, box.top + 20, cursor=(self.tick // 20) % 2 == 0,
                          size=width, height=height, scale=scale, center_x=box.centerx + 20)
@@ -732,9 +703,6 @@ class JoinScene(Scene):
         box = pygame.Rect(60, 144, UI_WIDTH - 120, 168)
         panel(ui, box, border=pal.SLATE)
         font.draw(ui, "ÖFFENTLICHE PARTYS", (box.left + 16, box.top + 10), pal.YELLOW, scale=2)
-        if not self.error:
-            font.draw(ui, "AKTUALISIERT SICH VON SELBST", (box.right - 14, box.top + 14), pal.GREY,
-                      align="right")
         columns = (box.left + 34, box.left + 140, box.left + 320, box.right - 20)
         top = box.top + 32
         for x, title, align in zip(columns, ("ART", "ERSTELLT VON", "SPIELER", "CODE"),
@@ -746,18 +714,13 @@ class JoinScene(Scene):
             font.draw(ui, self.error, (UI_WIDTH // 2, middle), pal.RED, align="center")
             font.draw(ui, f"SERVER: {config.MULTIPLAYER_SERVER}", (UI_WIDTH // 2, middle + 16), pal.GREY,
                       align="center")
-            font.draw(ui, "(ÄNDERN: TITELMENÜ - EINSTELLUNGEN - SERVER)", (UI_WIDTH // 2, middle + 30),
-                      pal.SLATE, align="center")
             return
         if self.rooms is None:
             dots = "." * (1 + (self.tick // 20) % 3)
             font.draw(ui, f"LADE LISTE {dots}", (UI_WIDTH // 2, middle), pal.GREEN, scale=2, align="center")
             return
         if not self.rooms:
-            font.draw(ui, "GERADE WARTET KEINE ÖFFENTLICHE PARTY.", (UI_WIDTH // 2, middle), pal.WHITE,
-                      align="center")
-            font.draw(ui, "ERSTELLE SELBST EINE: PARTY ERSTELLEN - SICHTBARKEIT: ÖFFENTLICH",
-                      (UI_WIDTH // 2, middle + 16), pal.GREY, align="center")
+            font.draw(ui, "KEINE OFFENEN PARTYS", (UI_WIDTH // 2, middle), pal.GREY, align="center")
             return
         first = max(0, min(self.selected - self.VISIBLE_ROWS + 1, len(self.rooms) - self.VISIBLE_ROWS))
         for line, room in enumerate(self.rooms[first:first + self.VISIBLE_ROWS]):
@@ -779,7 +742,7 @@ class JoinScene(Scene):
             mouse.add(row, hover=lambda i=index: self._hover_room(i),
                       action=lambda code=room.get("code", ""): self._join(code))
         if len(self.rooms) > self.VISIBLE_ROWS:
-            font.draw(ui, f"{self.selected + 1} VON {len(self.rooms)}  (MAUSRAD)",
+            font.draw(ui, f"{self.selected + 1}/{len(self.rooms)}",
                       (box.right - 14, box.bottom - 13), pal.GREY, align="right")
 
 
@@ -890,24 +853,18 @@ class LobbyScene(Scene):
             font.draw(ui, self.error, (UI_WIDTH // 2, box.top + 16), pal.RED, scale=2, align="center")
             font.draw(ui, f"SERVER: {config.MULTIPLAYER_SERVER}", (UI_WIDTH // 2, box.top + 50), pal.GREY,
                       align="center")
-            font.draw(ui, "LÄUFT DER MEHRSPIELER-SERVER? STIMMT DIE ADRESSE?", (UI_WIDTH // 2, box.top + 64),
-                      pal.GREY, align="center")
             font.draw(ui, "ENTER/ESC: ZURÜCK", (UI_WIDTH // 2, UI_HEIGHT - 26), pal.WHITE,
                       align="center")
             return
         box = pygame.Rect(60, 80, UI_WIDTH - 120, 186)
         panel(ui, box, border=pal.SLATE)
         if self.in_party and not self.joining:
-            font.draw(ui, "DEIN PARTY-CODE:", (UI_WIDTH // 2, 92), pal.WHITE, align="center")
+            font.draw(ui, "CODE", (UI_WIDTH // 2, 92), pal.WHITE, align="center")
             _draw_code_boxes(ui, font, self.code, 108)
             if self.copied_ticks:
                 font.draw(ui, "CODE KOPIERT!", (UI_WIDTH // 2, 184), pal.GREEN, align="center")
-            else:
-                font.draw(ui, "SAG DEINEM MITSPIELER DIESEN CODE.   STRG+C: KOPIEREN",
-                          (UI_WIDTH // 2, 184), pal.GREY, align="center")
             draw_button(ui, font, (box.right - 96, box.top + 8, 86, 16), "KOPIEREN", keys=((pygame.K_c, CTRL),))
-            visibility = ("ÖFFENTLICH: DIE PARTY STEHT AUCH IN DER LISTE." if self.public
-                          else "PRIVAT: BEITRETEN GEHT NUR MIT DIESEM CODE.")
+            visibility = "ÖFFENTLICH" if self.public else "PRIVAT"
             if self.powerups:
                 visibility += "   POWER-UPS: AN"
             font.draw(ui, visibility, (UI_WIDTH // 2, 198), pal.GREY, align="center")
@@ -1066,44 +1023,38 @@ class TournamentScene(Scene):
             self._draw_status_line(ui)
         if self.notice:
             font.draw(ui, self.notice, (UI_WIDTH // 2, UI_HEIGHT - 30), pal.ORANGE, align="center")
-        font.draw(ui, "ESC: TURNIER VERLASSEN   STRG+C: CODE KOPIEREN", (UI_WIDTH // 2, UI_HEIGHT - 16),
-                  pal.WHITE, align="center")
 
     def _draw_waiting(self, ui: pygame.Surface) -> None:
         font = self.app.font
         players, size = self.state.get("players", []), self.state.get("size", 4)
-        box = pygame.Rect(120, 62, 400, 214)
+        box = pygame.Rect(80, 62, 480, 232)
         panel(ui, box)
         font.draw(ui, f"TEILNEHMER {len(players)}/{size}", (UI_WIDTH // 2, box.top + 12), pal.YELLOW,
                   scale=2, align="center")
+        rows = (size + 1) // 2
+        gap = min(26, 152 // max(1, rows))          # 16 Plätze: enger zusammen
         for slot in range(size):
-            column, row = slot % 2, slot // 2
-            x = box.left + 36 + column * 190
-            y = box.top + 44 + row * 26
+            column, row = slot // rows, slot % rows     # erst links runter, dann rechts
+            x = box.left + 40 + column * 230
+            y = box.top + 40 + row * gap
             if slot < len(players):
                 name = players[slot]
                 color = pal.YELLOW if name == self.me else pal.WHITE
-                suffix = " *" if name == self.state.get("host") else ""
                 swatch = self.state.get("colors", {}).get(name)
                 if swatch:
                     pygame.draw.rect(ui, player_colors.rgb(swatch), (x - 9, y, 4, 14))
-                text = font.draw(ui, f"{slot + 1}. {name}{suffix}", (x, y), color, scale=2)
+                text = font.draw(ui, f"{slot + 1}. {name}", (x, y), color, scale=2)
                 if self.is_host and name != self.me:     # Ersteller: Teilnehmer entfernen
                     draw_button(ui, font, (text.right + 8, y - 1, 16, 16), "X",
                                 action=lambda name=name: self.kick(name))
             else:
                 font.draw(ui, f"{slot + 1}. ...", (x, y), pal.SLATE, scale=2)
-        font.draw(ui, "* = ERSTELLER", (box.right - 14, box.bottom - 30), pal.GREY, align="right")
-        if self.is_host and len(players) > 1:
-            font.draw(ui, "X = SPIELER ENTFERNEN", (box.left + 14, box.bottom - 30), pal.GREY)
         dots = "." * (1 + (self.tick // 20) % 3)
         if self.is_host:
-            draw_button(ui, font, (UI_WIDTH // 2 - 100, box.bottom - 20, 200, 16), "JETZT STARTEN (ENTER)",
+            draw_button(ui, font, (UI_WIDTH // 2 - 100, box.bottom - 22, 200, 16), "STARTEN (ENTER)",
                         enabled=len(players) >= 2)
-            font.draw(ui, "FREIE PLÄTZE WERDEN FREILOSE", (UI_WIDTH // 2, box.bottom + 4), pal.GREY,
-                      align="center")
         else:
-            font.draw(ui, f"WARTE AUF DEN START {dots}", (UI_WIDTH // 2, box.bottom - 16), pal.GREEN,
+            font.draw(ui, f"WARTE AUF DEN START {dots}", (UI_WIDTH // 2, box.bottom - 18), pal.GREEN,
                       align="center")
 
     def _draw_bracket(self, ui: pygame.Surface) -> None:
@@ -1115,10 +1066,10 @@ class TournamentScene(Scene):
         panel(ui, pygame.Rect(8, 54, UI_WIDTH - 16, 240), border=pal.SLATE)
         area = pygame.Rect(16, 78, UI_WIDTH - 32, 210)
         column_width = area.width // len(rounds)
-        box_w, box_h = min(210, column_width - 22), 40
+        box_w = min(210, column_width - 22)
         centers: list[list[tuple[int, int]]] = []
         for r, fixtures in enumerate(rounds):
-            title = {1: "FINALE", 2: "HALBFINALE", 4: "VIERTELFINALE"}.get(len(fixtures), f"RUNDE {r + 1}")
+            title = ROUND_TITLES.get(len(fixtures), f"RUNDE {r + 1}")
             cx = area.left + r * column_width + column_width // 2
             color = pal.YELLOW if r == self.state.get("round") and self.state.get("state") == "running" \
                 else pal.GREY
@@ -1134,6 +1085,7 @@ class TournamentScene(Scene):
         watchable = self.watchable()
         choice = self.watch_choice if self.watch_choice in watchable else (watchable or [None])[0]
         for r, fixtures in enumerate(rounds):
+            box_h = min(40, area.height // len(fixtures) - 3)   # 16 Spieler: flachere Kästen
             for i, (fixture, (cx, cy)) in enumerate(zip(fixtures, centers[r])):
                 box = pygame.Rect(cx - box_w // 2, cy - box_h // 2, box_w, box_h)
                 can_watch = r == self.state.get("round") and i in watchable
@@ -1149,25 +1101,27 @@ class TournamentScene(Scene):
         pygame.draw.rect(ui, pal.NIGHT if selected else pal.BLACK, box)
         pygame.draw.rect(ui, border, box, 2 if selected else 1)
         pygame.draw.line(ui, pal.NIGHT, (box.left + 2, box.centery), (box.right - 3, box.centery))
+        small = box.height < 36 or box.width < 160      # 16 Spieler: kleine Schrift
+        scale, line = (1, box.height // 2) if small else (2, 19)
         for slot, key in enumerate(("a", "b")):
             name = fixture.get(key)
-            y = box.top + 4 + slot * 19
+            y = box.top + (line - 7) // 2 + slot * line if small else box.top + 4 + slot * 19
             if name is None:
                 text = "FREILOS" if fixture.get("decided") else "?"
-                font.draw(ui, text, (box.left + 6, y + 3), pal.SLATE, shadow=None)
+                font.draw(ui, text, (box.left + 6, y if small else y + 3), pal.SLATE, shadow=None)
                 continue
             # Name in der Spielerfarbe (wie Handschuhe und Name im Kampf); wer verloren hat, wird grau
             swatch = self.state.get("colors", {}).get(name)
             lost = fixture.get("decided") and fixture.get("winner") not in (None, key)
             color = pal.SLATE if lost else player_colors.rgb(swatch) if swatch else pal.WHITE
             if swatch:
-                pygame.draw.rect(ui, player_colors.rgb(swatch), (box.left + 4, y + 1, 3, 12))
-            text = font.draw(ui, name, (box.left + 10, y), color, scale=2, shadow=None)
+                pygame.draw.rect(ui, player_colors.rgb(swatch), (box.left + 4, y + 1, 3, 6 * scale))
+            text = font.draw(ui, name, (box.left + 10, y), color, scale=scale, shadow=None)
             if name == self.me:
-                font.draw(ui, "(DU)", (text.right + 5, y + 4), pal.YELLOW, shadow=None)
+                font.draw(ui, "(DU)", (text.right + 4, y + (0 if small else 4)), pal.YELLOW, shadow=None)
         note = ("ZUSCHAUEN" if selected else "LÄUFT") if live else fixture.get("note", "")
         if note and note != "FREILOS":
-            font.draw(ui, note, (box.right - 5, box.top + 16), pal.YELLOW if live else pal.GREY,
+            font.draw(ui, note, (box.right - 5, box.centery - 3), pal.YELLOW if live else pal.GREY,
                       align="right", shadow=None)
 
     def _draw_status_line(self, ui: pygame.Surface) -> None:
@@ -1184,10 +1138,10 @@ class TournamentScene(Scene):
             text, color = f"NÄCHSTE RUNDE IN {seconds}", pal.GREEN
         elif self.watchable():
             out = "DU BIST AUSGESCHIEDEN - " if not self.still_in() else ""
-            text = f"{out}LAUFENDEN KAMPF ANKLICKEN (ODER ENTER) ZUM LIVE-ZUSCHAUEN"
+            text = f"{out}KAMPF ANKLICKEN ZUM ZUSCHAUEN"
             color = pal.ORANGE if out else pal.GREEN
         elif not self.still_in():
-            text, color = "DU BIST AUSGESCHIEDEN - WARTE AUF DEN NÄCHSTEN KAMPF ZUM ZUSCHAUEN", pal.ORANGE
+            text, color = "DU BIST AUSGESCHIEDEN", pal.ORANGE
         else:
             text, color = "DIE ANDEREN KÄMPFE LAUFEN NOCH ...", pal.GREEN
         font.draw(ui, text, (UI_WIDTH // 2, 302), color, align="center")

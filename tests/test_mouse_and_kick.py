@@ -177,8 +177,17 @@ def test_reset_keeps_name_and_server():
 def test_server_is_changed_in_the_settings(app):
     scene = SettingsScene(app, selected=SettingsScene.ROWS.index("server"))
     render(scene)
-    assert scene.value_text("server") == app.settings.multiplayer_server
-    key(scene, pygame.K_RETURN)
+    assert scene.value_text("server") == "DIESER PC"
+    key(scene, pygame.K_RETURN)                       # Liste klappt auf
+    assert scene.server_picker.is_open
+    render(scene)
+    entries = scene.server_picker.entries()
+    assert [label for label, _ in entries][:3] == ["INTERNET", "PI-WLAN", "DIESER PC"]
+    assert entries[-1] == ("ANDERE ADRESSE ...", None)
+    while scene.server_picker.selected != len(entries) - 1:
+        key(scene, pygame.K_DOWN)
+    key(scene, pygame.K_RETURN)                       # selbst eintippen
+    scene.update()
     address = scene.next_scene
     assert isinstance(address, ServerAddressScene)
     key(address, pygame.K_ESCAPE)

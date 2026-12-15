@@ -100,10 +100,11 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
 1. **Server starten:** auf *einem* Rechner `start_multiplayer_server.bat` doppelklicken und das
    Fenster offen lassen. Es zeigt die Adressen an, unter denen der Server erreichbar ist
    (z. B. `192.168.1.20:8766`). Beim ersten Start fragt die Windows-Firewall nach – „Zulassen“.
-2. **Adresse eintragen:** beide Spieler wählen im Spiel **EINSTELLUNGEN → SERVER** und tippen
-   die Adresse des Server-PCs ein – oder fügen sie mit **Strg+V** ein. Läuft der Server auf dem
-   eigenen PC, passt `127.0.0.1:8766`. Mit **Enter** prüft das Spiel zuerst, ob unter der Adresse
-   wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird sie gespeichert.
+2. **Server wählen:** Unter **EINSTELLUNGEN → SERVER** (oder direkt im Mehrspieler-Menü) klappt
+   eine Liste auf: **INTERNET** (fps.ms), **PI-WLAN**, **DIESER PC** (`127.0.0.1:8766`), früher
+   benutzte Adressen und **ANDERE ADRESSE ...** zum Eintippen (oder Einfügen mit **Strg+V**).
+   Das Spiel prüft zuerst, ob dort wirklich ein KI-im-Ring-Server erreichbar ist; nur dann wird
+   der Server gespeichert.
 3. **Name:** Beim ersten Öffnen von **MEHRSPIELER** fragt das Spiel nach deinem Namen (2 bis 10
    Zeichen). Jeden Namen gibt es nur **einmal**: Der Server legt dafür ein Konto an und gibt dem
    Spiel einen geheimen Schlüssel (steht in `einstellungen.json` – nicht weitergeben). Danach meldet
@@ -117,8 +118,8 @@ Zwei Spieler boxen über das Netzwerk gegeneinander – jeder an seinem eigenen 
 
 **Raspberry Pi mit eigenem WLAN:** Ein Raspberry Pi kann Server *und* WLAN zugleich sein – die
 Laptops verbinden sich mit seinem WLAN, ganz ohne Internet und Firewall-Freigaben. Einrichten
-mit `bash pi/einrichten.sh` auf dem Pi, im Spiel dann **EINSTELLUNGEN → SERVER → PI-WLAN**
-(oder F2). Schritt für Schritt: [pi/ANLEITUNG.md](pi/ANLEITUNG.md). Jeder Server hat eigene
+mit `bash pi/einrichten.sh` auf dem Pi, im Spiel dann in der Server-Liste **PI-WLAN** wählen.
+Schritt für Schritt: [pi/ANLEITUNG.md](pi/ANLEITUNG.md). Jeder Server hat eigene
 Konten; das Spiel merkt sich die Konten aller Server, beim Wechsel geht nichts verloren.
 
 **Spieler entfernen (kicken):** Im Turnier-Warteraum hat der Ersteller neben jedem Teilnehmer ein
@@ -131,7 +132,8 @@ Meldung und kann derselben Party (unter demselben Namen) nicht gleich wieder bei
 - Für jeden gewonnenen Online-Kampf (Duell oder Turnierkampf) gibt es **+1 Krone**. Siege, weil
   der Gegner aufgibt oder geht, zählen nicht. Den Stand zeigt das Mehrspieler-Menü.
 - Wer ein **Turnier gewinnt**, trägt eine **Krone auf dem Kopf** – in jedem Kampf, auch gegen die
-  KI – bis er ein Turnier verliert.
+  KI. Wer den Kronenträger online besiegt (nicht durch Aufgabe), **übernimmt die Krone**; wer ein
+  Turnier verliert, gibt sie ab.
 - Im **SPIND** (Mehrspieler-Menü) kauft man mit Kronen Accessoires: Stirnband (3), Sonnenbrille
   (5), Cap (8), Zylinder (15) und Meistergürtel (25). Der Boxer links probiert das ausgewählte
   Teil gleich an (Vorschau, auch vor dem Kauf). Gekauftes zieht man mit Enter an und aus;
@@ -158,7 +160,7 @@ steht zusätzlich in der Liste im Spiel und auf der Webseite des Servers, bis si
 **Duell oder Turnier:**
 
 - *Duell:* zwei Spieler, ein Kampf, danach Revanche, wenn beide wollen.
-- *Turnier:* K.-o.-System mit 4 oder 8 Plätzen. Es startet von selbst, wenn alle Plätze besetzt
+- *Turnier:* K.-o.-System mit 4, 8 oder 16 Plätzen. Es startet von selbst, wenn alle Plätze besetzt
   sind; der Ersteller kann es mit Enter auch früher starten (ab 2 Spielern, freie Plätze werden
   zu Freilosen). Der **Turnierbaum** zeigt alle Paarungen und Ergebnisse live. Wer verliert,
   scheidet aus und kann **live zuschauen**: einen laufenden Kampf im Turnierbaum anklicken (oder
@@ -200,8 +202,9 @@ wenn beide sie wählen. Mit Esc öffnet man ein Menü zum Verlassen (der Kampf l
    Mehrspieler-Server; den Port nimmt er aus `SERVER_PORT` (gibt fps.ms vor), die Pakete findet er
    in `.local`.
 4. Nach dem Deploy steht im Panel unter **Console** die **Public URL**, z. B.
-   `faint-forge.hostedbyfps.com`. Im Spiel unter **EINSTELLUNGEN → SERVER** genau diese Adresse
-   eintragen (ohne `https://`); das Spiel verbindet sich automatisch verschlüsselt (wss, Port 443).
+   `faint-forge.hostedbyfps.com`. Im Spiel unter **EINSTELLUNGEN → SERVER → ANDERE ADRESSE ...**
+   genau diese Adresse eintragen (ohne `https://`; ist es ein anderer Server als
+   `volt.hostedbyfps.com`, auch `INTERNET_SERVER_ADDRESS` in `shared/config.py` ändern); das Spiel verbindet sich automatisch verschlüsselt (wss, Port 443).
    Die Server-Prüfung zeigt sofort, ob es klappt. Im Browser zeigt dieselbe Adresse die Webseite.
 5. Bei jedem `git push` baut fps.ms neu (Verlauf und Statistik beginnen dann leer).
 
@@ -343,7 +346,7 @@ client/   das Spiel mit Fenster (pygame-ce)
   settings.py      eigene Einstellungen (einstellungen.json)
   stats_data.py    liest Trainings- und Kampfdaten für die KI-Statistik
   scenes/          Bildschirme: Titel, Tutorial, Gegnerwahl, KI-Statistik, Einstellungen, Kampf, Ergebnis,
-                   Mehrspieler (online_scenes.py), Spind (locker_scene.py), Minispiele (minigame.py)
+                   Mehrspieler (online_scenes.py), Server-Liste (server_picker.py), Spind (locker_scene.py), Minispiele (minigame.py)
   render/          Grafik: palette.py (16 Farben), pixel_font.py, sprites.py (Boxer),
                    ring.py (Halle/Publikum), hud.py, effects.py (Wackeln, Blitz, Funken),
                    charts.py (Diagramme im Pixel-Stil)

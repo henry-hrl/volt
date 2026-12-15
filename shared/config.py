@@ -168,6 +168,10 @@ MULTIPLAYER_BIND = "0.0.0.0"              # der Server lauscht auf allen Netzwer
 MULTIPLAYER_PORT = 8766
 # Raspberry Pi mit eigenem WLAN (pi/einrichten.sh): Der Pi hat in seinem WLAN immer diese Adresse
 PI_SERVER_ADDRESS = "10.42.0.1:8766"
+INTERNET_SERVER_ADDRESS = "volt.hostedbyfps.com"      # der Server bei fps.ms
+# Auswahl in der Server-Liste (Einstellungen / Mehrspieler-Menü): (Anzeigename, Adresse)
+SERVER_PRESETS = (("INTERNET", INTERNET_SERVER_ADDRESS), ("PI-WLAN", PI_SERVER_ADDRESS),
+                  ("DIESER PC", "127.0.0.1:8766"))
 MULTIPLAYER_SERVER = "127.0.0.1:8766"     # Adresse, mit der sich das Spiel verbindet (einstellbar)
 # Voreinstellung (die EXE bringt ihre eigene mit, siehe client/userdata.py)
 MULTIPLAYER_SERVER_DEFAULT = MULTIPLAYER_SERVER
@@ -181,7 +185,7 @@ MULTIPLAYER_WAIT_SECONDS = 600            # so lange darf eine Party auf den zwe
 # gehen nicht verloren (werden gesammelt mitgeschickt), K.O. und Rundenwechsel sofort.
 SNAPSHOT_EVERY = 2
 PLAYER_NAME_LENGTH = 10                   # längster erlaubter Spielername
-TOURNAMENT_SIZES = (4, 8)                 # mögliche Turniergrößen (K.-o.-System)
+TOURNAMENT_SIZES = (4, 8, 16)             # mögliche Turniergrößen (K.-o.-System)
 TOURNAMENT_BREAK_SECONDS = 8              # Pause zwischen zwei Turnierrunden
 TOURNAMENT_KEEP_SECONDS = 300             # so lange bleibt ein beendetes Turnier noch sichtbar
 # Power-ups (Party-Option, siehe shared/powerups.py und server/powerups.py)

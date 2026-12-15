@@ -103,6 +103,24 @@ def test_tournament_winner_wears_the_crown_until_losing_one(manager, accounts):
     assert accounts.load(champion)["crown"] is False
 
 
+def test_beating_the_crown_holder_takes_the_crown(manager, accounts):
+    """Fehler aus dem Spiel: Der Kronenträger verlor, trug die Krone im nächsten Kampf aber noch."""
+    host, _ = signed_in(manager, "HENRY")
+    guest, _ = signed_in(manager, "MAX")
+    account = accounts.load("MAX")
+    account["crown"] = True
+    accounts.save(account)
+    guest.account.update(account)                                       # MAX trägt die Krone
+    party = duel(manager, host, guest)
+    assert party.match.outfits == [[], ["krone"]]
+    party.engine._finish(0, "KO", [])                                   # HENRY gewinnt
+    manager.tick_all()
+    assert accounts.load("HENRY")["crown"] is True and accounts.load("MAX")["crown"] is False
+    manager.handle(host, {"type": "rematch"})
+    manager.handle(guest, {"type": "rematch"})                          # gleiche Verbindung, nächster Kampf
+    assert party.match.outfits == [["krone"], []]
+
+
 def test_start_message_carries_both_outfits(manager, accounts):
     host, _ = signed_in(manager, "HENRY")
     account = accounts.load("HENRY")

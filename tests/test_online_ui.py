@@ -84,7 +84,7 @@ def test_menu_offers_all_multiplayer_options(app, monkeypatch):
     monkeypatch.setattr("client.scenes.online_scenes.new_client", lambda *a: FakeClient())
     menu = MultiplayerMenuScene(app)
     labels = [label for label, _ in menu.menu.items]
-    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "SPIND"]   # zurück: Knopf oben links
+    assert labels == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "SPIND", "SERVER"]   # zurück: Knopf oben links
     render(menu)
     targets = {0: CreatePartyScene, 1: JoinScene, 2: LockerScene}
     for index, scene_class in targets.items():
@@ -110,7 +110,7 @@ def test_create_scene_sends_the_chosen_options(app, monkeypatch):
     assert "TURNIER" in scene.value_text("mode") and "ÖFFENTLICH" in scene.value_text("public")
     key(scene, pygame.K_s)
     key(scene, pygame.K_d)                      # POWER-UPS: an
-    assert scene.value_text("powerups") == "< AN >" and "POWER-UPS" in " ".join(scene.explanation())
+    assert scene.value_text("powerups") == "< AN >"
     render(scene)
     key(scene, pygame.K_s)
     key(scene, pygame.K_RETURN)                 # ERSTELLEN

@@ -191,7 +191,7 @@ def test_menu_shows_the_current_crowns(app, manager):
     menu.update()
     assert app.settings.crowns == 4 and menu.account_client is None        # nach der Antwort getrennt
     render(menu)
-    assert labels(menu) == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "SPIND"]
+    assert labels(menu) == ["PARTY ERSTELLEN", "PARTY BEITRETEN", "SPIND", "SERVER: DIESER PC"]
     menu.menu.selected = 2
     key(menu, pygame.K_RETURN)
     assert isinstance(menu.next_scene, LockerScene)

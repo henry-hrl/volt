@@ -615,7 +615,7 @@ function showLive(matches) {
 function bracket(tournament) {
   const wrap = el("div", "bracket");
   const colors = tournament.colors || {};
-  const names = {1: "Finale", 2: "Halbfinale", 4: "Viertelfinale"};
+  const names = {1: "Finale", 2: "Halbfinale", 4: "Viertelfinale", 8: "Achtelfinale"};
   (tournament.rounds || []).forEach((fixtures, round) => {
     const outer = el("div", "col-wrap");
     const heading = el("div", "col-title");

@@ -84,7 +84,22 @@ class Accounts:
             account["wins"] = account.get("wins", 0) + 1
             self.save(account)
 
-    def tournament_result(self, name: str, won: bool) -> None:
+    def match_result(self, winner: str, loser: str | None) -> tuple[dict | None, dict | None]:
+        """Ein zu Ende geboxter Kampf: Der Sieger bekommt +1 Krone (Währung). Trug der Verlierer
+        die Krone, geht sie an den Sieger über. Gibt die neuen Stände (Sieger, Verlierer) zurück."""
+        won = self.load(winner)
+        lost = self.load(loser) if loser else None
+        if won is None:
+            return None, lost
+        won["crowns"] = won.get("crowns", 0) + 1
+        won["wins"] = won.get("wins", 0) + 1
+        if lost is not None and lost.get("crown"):
+            lost["crown"], won["crown"] = False, True
+            self.save(lost)
+        self.save(won)
+        return won, lost
+
+    def tournament_result(self, name: str, won: bool) -> dict | None:
         """Turniersieger bekommt die Krone, wer ein Turnier verliert, gibt sie ab."""
         account = self.load(name)
         if account is not None:
@@ -92,6 +107,7 @@ class Accounts:
             if won:
                 account["tournaments"] = account.get("tournaments", 0) + 1
             self.save(account)
+        return account
 
     # ------------------------------------------------------------------ Spind
     def buy(self, account: dict, item: str) -> str:

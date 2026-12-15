@@ -47,8 +47,8 @@ Schul-/Firmennetz-Probleme.
 1. Pi einschalten, ca. 1 Minute warten.
 2. Laptops mit dem WLAN **KI-im-Ring** verbinden. Windows meldet „Kein Internet“ – das ist
    richtig so, einfach verbunden bleiben.
-3. Im Spiel: **EINSTELLUNGEN → SERVER → Knopf „PI-WLAN“** (oder **F2**). Das trägt
-   `10.42.0.1:8766` ein und prüft die Verbindung.
+3. Im Spiel: **MEHRSPIELER → SERVER** (oder **EINSTELLUNGEN → SERVER**) aufklappen und
+   **PI-WLAN** wählen (`10.42.0.1:8766`). Das Spiel prüft die Verbindung.
 4. **MEHRSPIELER** wie gewohnt. Live-Statistik im Browser: <http://10.42.0.1:8766/>
 
 **Konten:** Jeder Server hat seine eigenen Konten. Auf dem Pi holt man sich beim ersten Mal

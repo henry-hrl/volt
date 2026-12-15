@@ -19,7 +19,7 @@ ITEMS = {
     "zylinder": ("ZYLINDER", 15, "kopf"),
     "guertel": ("MEISTERGÜRTEL", 25, "bauch"),
 }
-CROWN = "krone"            # nicht kaufbar: Turniersieger
+CROWN = "krone"            # nicht kaufbar: Turniersieger (oder wer den Kronenträger besiegt)
 SLOTS = ("kopf", "augen", "bauch")
 
 

@@ -4,7 +4,7 @@
 # =============================================================================
 #
 #  Danach gilt:
-#    * Der Pi macht ein eigenes WLAN auf (Standard-Name "KI-im-Ring").
+#    * Der Pi macht ein eigenes WLAN auf (Standard-Name "KI-im-Ring", OHNE Passwort).
 #    * Der Mehrspieler-Server startet bei jedem Einschalten von selbst.
 #    * Die Laptops verbinden sich mit diesem WLAN und tragen im Spiel als Server
 #      10.42.0.1:8766 ein (EINSTELLUNGEN -> SERVER -> Knopf "PI-WLAN" oder F2).
@@ -14,7 +14,7 @@
 #      bash pi/einrichten.sh
 #
 #  Einstellbar über Umgebungsvariablen (alle optional):
-#      WLAN_NAME=KI-im-Ring  WLAN_PASSWORT=...  LAND=DE  TRAINING=an|aus  DATENBANK=aus|online
+#      WLAN_NAME=KI-im-Ring  WLAN_PASSWORT=...(leer = offenes WLAN)  LAND=DE  TRAINING=an|aus  DATENBANK=aus|online
 #      Beispiel:  WLAN_NAME=Boxhalle TRAINING=aus bash pi/einrichten.sh
 #
 #  Voraussetzung: Raspberry Pi OS "Bookworm" oder neuer (benutzt NetworkManager / nmcli),
@@ -46,11 +46,10 @@ fehler() { echo; echo "FEHLER: $*" >&2; exit 1; }
 command -v nmcli >/dev/null 2>&1 || fehler "nmcli fehlt. Bitte Raspberry Pi OS Bookworm (oder neuer) verwenden."
 BENUTZER="$(id -un)"
 
-if [ -z "$WLAN_PASSWORT" ]; then
-    read -r -p "Passwort für das WLAN \"$WLAN_NAME\" (mindestens 8 Zeichen): " WLAN_PASSWORT
+if [ -n "$WLAN_PASSWORT" ]; then                 # Standard: offenes WLAN ohne Passwort
+    [ "${#WLAN_PASSWORT}" -ge 8 ] || fehler "Das WLAN-Passwort braucht mindestens 8 Zeichen."
+    [ "${#WLAN_PASSWORT}" -le 63 ] || fehler "Das WLAN-Passwort darf höchstens 63 Zeichen haben."
 fi
-[ "${#WLAN_PASSWORT}" -ge 8 ] || fehler "Das WLAN-Passwort braucht mindestens 8 Zeichen."
-[ "${#WLAN_PASSWORT}" -le 63 ] || fehler "Das WLAN-Passwort darf höchstens 63 Zeichen haben."
 
 if [ -n "${SSH_CONNECTION:-}" ] && ip route get 1.1.1.1 2>/dev/null | grep -q "dev wlan0"; then
     echo
@@ -111,20 +110,20 @@ echo "   ok"
 
 # ----------------------------------------------------------------- 4. Hotspot
 schritt "4/4  Eigenes WLAN \"$WLAN_NAME\" aufmachen"
-sudo nmcli connection delete "$WLAN_NAME" >/dev/null 2>&1 || true
-sudo nmcli connection add type wifi ifname wlan0 con-name "$WLAN_NAME" ssid "$WLAN_NAME" \
-    autoconnect yes connection.autoconnect-priority 100 \
-    802-11-wireless.mode ap 802-11-wireless.band bg 802-11-wireless.channel 6 \
-    ipv4.method shared ipv4.addresses "$PI_IP/24" ipv6.method disabled \
-    wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$WLAN_PASSWORT" >/dev/null
-sudo nmcli connection up "$WLAN_NAME" >/dev/null
+if [ -n "$WLAN_PASSWORT" ]; then
+    WLAN_NAME="$WLAN_NAME" bash "$ORDNER/pi/wlan.sh" passwort "$WLAN_PASSWORT"
+    WLAN_INFO="(Passwort: $WLAN_PASSWORT)"
+else
+    WLAN_NAME="$WLAN_NAME" bash "$ORDNER/pi/wlan.sh" offen
+    WLAN_INFO="(ohne Passwort)"
+fi
 
 cat <<FERTIG
 
 =====================================================================
   Fertig! Der Pi ist jetzt der Mehrspieler-Server.
 
-  1. Laptops mit dem WLAN verbinden:   $WLAN_NAME   (Passwort: $WLAN_PASSWORT)
+  1. Laptops mit dem WLAN verbinden:   $WLAN_NAME   $WLAN_INFO
      Windows meldet "Kein Internet" - das ist richtig so, einfach verbunden bleiben.
   2. Im Spiel: EINSTELLUNGEN -> SERVER -> Knopf "PI-WLAN" (oder F2)
      = $PI_IP:$PORT
@@ -132,6 +131,6 @@ cat <<FERTIG
 
   Nützlich:   bash pi/status.sh                    (läuft alles?)
               sudo systemctl restart $DIENST        (Server neu starten)
-              sudo nmcli connection down "$WLAN_NAME"   (eigenes WLAN aus)
+              bash pi/wlan.sh aus | an | offen      (eigenes WLAN umstellen)
 =====================================================================
 FERTIG

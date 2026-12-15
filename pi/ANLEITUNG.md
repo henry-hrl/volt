@@ -34,10 +34,10 @@ Schul-/Firmennetz-Probleme.
    ```bash
    bash pi/einrichten.sh
    ```
-   Das Skript fragt nach einem WLAN-Passwort (mindestens 8 Zeichen) und erledigt den Rest:
-   Python-Pakete, Server als Dienst (startet bei jedem Einschalten von selbst) und das eigene
-   WLAN. Optional vorher einstellen, z. B.:
+   Das Skript erledigt alles: Python-Pakete, Server als Dienst (startet bei jedem Einschalten
+   von selbst) und das eigene WLAN – **offen, ohne Passwort**. Optional vorher einstellen, z. B.:
    `WLAN_NAME=Boxhalle TRAINING=aus bash pi/einrichten.sh`
+   (Mit Passwort: `WLAN_PASSWORT=geheim123 bash pi/einrichten.sh`)
 
 > Wird über **WLAN-SSH** eingerichtet, bricht die Verbindung am Ende ab (das WLAN wird zum
 > Hotspot). Der Pi richtet trotzdem alles fertig ein – deshalb lieber per LAN-Kabel.
@@ -62,9 +62,20 @@ einen Namen (der bisherige wird vorgeschlagen). Kronen, Krone und Spind vom Inte
 | Läuft alles? | `bash pi/status.sh` |
 | Server neu starten | `sudo systemctl restart ki-im-ring` |
 | Meldungen live ansehen | `journalctl -u ki-im-ring -f` |
-| Eigenes WLAN aus / an | `sudo nmcli connection down KI-im-Ring` / `... up KI-im-Ring` |
+| WLAN ohne Passwort | `bash pi/wlan.sh offen` |
+| WLAN mit Passwort | `bash pi/wlan.sh passwort geheim123` |
+| Eigenes WLAN aus / an | `bash pi/wlan.sh aus` / `bash pi/wlan.sh an` |
 | Neue Version holen | LAN-Kabel rein, `git pull`, `sudo systemctl restart ki-im-ring` |
 | Server-Autostart aus | `sudo systemctl disable --now ki-im-ring` |
+
+## Laptop kommt nicht ins WLAN?
+
+- WLAN **mit Passwort** und Windows verbindet nicht: Viele Pi-WLAN-Chips kommen als Hotspot
+  mit der WPA-Einstellung „PMF“ nicht klar. Einfach offen machen: `bash pi/wlan.sh offen`
+  (`bash pi/wlan.sh passwort …` schaltet PMF auch selbst ab).
+- An den Pi kommt man dann so: Laptop mit **KI-im-Ring** verbinden und `ssh BENUTZER@10.42.0.1`
+  – oder LAN-Kabel (`ssh BENUTZER@HOSTNAME.local`) – oder Tastatur und Bildschirm.
+- Wird **KI-im-Ring** gar nicht angezeigt: `bash pi/wlan.sh status` und `bash pi/status.sh`.
 
 ## Gut zu wissen
 

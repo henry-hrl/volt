@@ -359,7 +359,7 @@ server/   Training und Mehrspieler-Server
   downloads.py           liefert die Spiel-EXE aus (/download) und meldet die Version
 requirements-build.txt   nur zum Bauen der EXE (PyInstaller)
 tools/build_exe.py       baut die EXE (wird von build_exe.bat aufgerufen)
-pi/                      Raspberry Pi als Server mit eigenem WLAN (einrichten.sh, status.sh, ANLEITUNG.md)
+pi/                      Raspberry Pi als Server mit eigenem WLAN (einrichten.sh, wlan.sh, status.sh, ANLEITUNG.md)
 downloads/               die veröffentlichte EXE + version.json (liefert der Server aus)
 app.py                   Startdatei für Hoster, die app.py starten (z. B. fps.ms)
 live_daten/              Champion-Training auf dem Server (entsteht dort, nicht im Git)

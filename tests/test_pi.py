@@ -110,12 +110,16 @@ def test_server_runs_without_pygame():
 def test_pi_files_fit_together():
     setup = (ROOT / "pi" / "einrichten.sh").read_bytes()
     status = (ROOT / "pi" / "status.sh").read_bytes()
-    for script in (setup, status):
+    wlan = (ROOT / "pi" / "wlan.sh").read_bytes().decode("utf-8")
+    for script in (setup, status, wlan.encode("utf-8")):
         assert b"\r\n" not in script                        # sonst läuft bash auf dem Pi nicht
     text = setup.decode("utf-8")
     ip, port = config.PI_SERVER_ADDRESS.split(":")
     assert f"PI_IP={ip}" in text and f"PORT={port}" in text and str(config.MULTIPLAYER_PORT) == port
     assert "CHAMPION_DB=$DB_WERT" in text and "pi/requirements-pi.txt" in text
+    assert f"PI_IP={ip}" in wlan and "pi/wlan.sh" in text
+    assert "read -r -p \"Passwort" not in text          # Standard: offenes WLAN, keine Frage
+    assert "wifi-sec.pmf disable" in wlan                # sonst klappt WPA mit Windows oft nicht
     requirements = (ROOT / "pi" / "requirements-pi.txt").read_text(encoding="utf-8")
     assert "websockets" in requirements and "pygame" not in requirements.split("\n", 1)[1]
     assert "*.sh text eol=lf" in (ROOT / ".gitattributes").read_text(encoding="utf-8")
@@ -125,6 +129,6 @@ def test_pi_files_fit_together():
     (Path(p) / "bash.exe").exists() for p in os.environ.get("PATH", "").split(os.pathsep)),
     reason="bash fehlt")
 def test_pi_scripts_have_valid_syntax():
-    for name in ("einrichten.sh", "status.sh"):
+    for name in ("einrichten.sh", "status.sh", "wlan.sh"):
         result = subprocess.run(["bash", "-n", str(ROOT / "pi" / name)], capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
